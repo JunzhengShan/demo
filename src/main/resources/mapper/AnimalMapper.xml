@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.AnimalMapper">
+  <sql id="dictionary">FROM sys_dict_item i JOIN sys_dict_type t ON t.id=i.dict_type_id
+      WHERE t.dict_code=#{type} AND t.status=1 AND i.status=1</sql>
+  <select id="choices" resultType="com.rescue.vo.AnimalViews$Choice">
+    SELECT i.id,i.item_label AS label <include refid="dictionary"/> ORDER BY i.sort_order,i.id
+  </select>
+  <select id="dictionaryId" resultType="boolean">
+    SELECT EXISTS (SELECT 1 <include refid="dictionary"/> AND i.id=#{id})
+  </select>
+  <select id="dictionaryCode" resultType="boolean">
+    SELECT EXISTS (SELECT 1 <include refid="dictionary"/> AND i.item_code=#{code})
+  </select>
+
+  <sql id="detailValues">
+    #{details.animalName},#{details.speciesId},#{details.breedId},#{details.gender},#{details.estimatedAgeMonths},
+    #{details.rescueTime},#{details.rescueLocation},#{details.healthDescription},#{details.personality}
+  </sql>
+  <insert id="addRescue">
+    INSERT INTO ani_rescue_application(application_no,applicant_id,previous_application_id,animal_name,species_id,breed_id,
+        gender,estimated_age_months,rescue_time,rescue_location,health_description,personality,status)
+    VALUES (#{number},#{actor},#{previous},<include refid="detailValues"/>,0)
+  </insert>
+  <sql id="rescueCols">
+    a.id,a.application_no,a.applicant_id,u.nickname AS applicant_name,a.previous_application_id AS previous_id,
+    a.animal_name,a.species_id,s.item_label AS species,a.breed_id,b.item_label AS breed,a.gender,
+    a.estimated_age_months,a.rescue_time,a.rescue_location,a.health_description,a.personality,a.status,
+    v.nickname AS reviewer_name,a.review_comment,a.reviewed_at,a.created_at,x.id AS animal_id
+  </sql>
+  <sql id="rescueJoin">
+    FROM ani_rescue_application a JOIN sys_user u ON u.id=a.applicant_id
+    JOIN sys_dict_item s ON s.id=a.species_id LEFT JOIN sys_dict_item b ON b.id=a.breed_id
+    LEFT JOIN sys_user v ON v.id=a.reviewer_id LEFT JOIN ani_animal x ON x.rescue_application_id=a.id
+  </sql>
+  <sql id="rescueFilters">
+    <where>
+      <if test="owner != null">a.applicant_id=#{owner}</if>
+      <if test="status != null"> AND a.status=#{status}</if>
+    </where>
+  </sql>
+  <select id="rescue" resultType="com.rescue.vo.AnimalViews$Rescue">
+    SELECT <include refid="rescueCols"/> <include refid="rescueJoin"/> WHERE a.id=#{id}
+  </select>
+  <select id="lockRescue" resultType="java.lang.Integer">
+    SELECT status FROM ani_rescue_application WHERE id=#{id} FOR UPDATE
+  </select>
+  <select id="rescueRetried" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM ani_rescue_application WHERE previous_application_id=#{id})
+  </select>
+  <update id="reviewRescue">
+    UPDATE ani_rescue_application SET status=#{status},reviewer_id=#{actor},review_comment=#{reason},reviewed_at=NOW(3)
+    WHERE id=#{id} AND status=0
+  </update>
+  <select id="rescues" resultType="com.rescue.vo.AnimalViews$Rescue">
+    SELECT <include refid="rescueCols"/> <include refid="rescueJoin"/> <include refid="rescueFilters"/>
+    ORDER BY a.created_at DESC,a.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="rescueCount" resultType="long">
+    SELECT COUNT(*) FROM ani_rescue_application a <include refid="rescueFilters"/>
+  </select>
+
+  <insert id="addArchive">
+    INSERT INTO ani_animal(animal_no,rescue_application_id,animal_name,species_id,breed_id,gender,estimated_age_months,
+      rescue_time,rescue_location,health_description,personality,status,created_by)
+    SELECT #{number},id,animal_name,species_id,breed_id,gender,estimated_age_months,rescue_time,rescue_location,
+        health_description,personality,0,#{actor} FROM ani_rescue_application WHERE id=#{source} AND status=1
+  </insert>
+  <sql id="archiveCols">
+    a.id,a.animal_no,a.rescue_application_id,a.animal_name,a.species_id,s.item_label AS species,a.breed_id,b.item_label AS breed,
+    a.gender,a.estimated_age_months,a.rescue_time,a.rescue_location,a.health_description,a.personality,a.status
+  </sql>
+  <sql id="archiveJoin">FROM ani_animal a JOIN sys_dict_item s ON a.species_id=s.id LEFT JOIN sys_dict_item b ON a.breed_id=b.id</sql>
+  <select id="archive" resultType="com.rescue.vo.AnimalViews$Archive">
+    SELECT <include refid="archiveCols"/> <include refid="archiveJoin"/> WHERE a.id=#{id}
+  </select>
+  <select id="lockArchive" resultType="com.rescue.entity.AnimalRows$ArchiveLock">
+    SELECT id,status FROM ani_animal WHERE id=#{id} FOR UPDATE
+  </select>
+  <update id="editArchive">
+    UPDATE ani_animal SET animal_name=#{details.animalName},species_id=#{details.speciesId},breed_id=#{details.breedId},
+      gender=#{details.gender},estimated_age_months=#{details.estimatedAgeMonths},rescue_time=#{details.rescueTime},
+      rescue_location=#{details.rescueLocation},health_description=#{details.healthDescription},personality=#{details.personality}
+    WHERE id=#{id}
+  </update>
+  <update id="changeStatus">
+    UPDATE ani_animal SET status=#{to} WHERE id=#{id} AND status=#{from}
+  </update>
+  <select id="adoptionDependencies" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM adp_application WHERE active_animal_id=#{id})
+      OR EXISTS(SELECT 1 FROM adp_relation WHERE active_animal_id=#{id})
+      OR EXISTS(SELECT 1 FROM adp_home_visit h JOIN adp_application a ON a.id=h.application_id
+                WHERE a.animal_id=#{id} AND h.status IN (0,1,2))
+      OR EXISTS(SELECT 1 FROM adp_followup f JOIN adp_relation r ON r.id=f.relation_id
+                WHERE r.animal_id=#{id} AND f.status IN (0,1,2,4))
+  </select>
+  <insert id="addHistory">
+    INSERT INTO ani_status_log(animal_id,previous_status,new_status,change_reason,business_type,business_id,operator_id,changed_at)
+    VALUES(#{id},#{from},#{to},#{reason},IF(#{source} IS NULL,NULL,'ANI_RESCUE'),#{source},#{actor},NOW(3))
+  </insert>
+  <select id="history" resultType="com.rescue.vo.AnimalViews$History">
+    SELECT h.id,h.previous_status,h.new_status,h.change_reason,u.nickname AS operator_name,h.changed_at
+    FROM ani_status_log h LEFT JOIN sys_user u ON u.id=h.operator_id WHERE h.animal_id=#{id}
+    ORDER BY h.changed_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="historyCount" resultType="long">SELECT COUNT(*) FROM ani_status_log WHERE animal_id=#{id}</select>
+  <sql id="archiveFilters">
+    <where>
+      <if test="q != null">(a.animal_name LIKE CONCAT('%',#{q},'%')
+        OR CONVERT(a.animal_no USING utf8mb4) LIKE CONCAT('%',#{q},'%'))</if>
+      <if test="species != null"> AND a.species_id=#{species}</if>
+      <if test="breed != null"> AND a.breed_id=#{breed}</if>
+      <if test="status != null"> AND a.status=#{status}</if>
+    </where>
+  </sql>
+  <select id="archives" resultType="com.rescue.vo.AnimalViews$Archive">
+    SELECT <include refid="archiveCols"/> <include refid="archiveJoin"/> <include refid="archiveFilters"/>
+    ORDER BY a.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="archiveCount" resultType="long">SELECT COUNT(*) FROM ani_animal a <include refid="archiveFilters"/></select>
+  <sql id="publicCols">
+    a.id,a.animal_no,a.animal_name,s.item_label AS species,b.item_label AS breed,a.gender,a.estimated_age_months,a.personality,
+    EXISTS(SELECT 1 FROM adp_application WHERE active_animal_id=a.id) AS occupied,
+    (SELECT p.id FROM ani_photo p WHERE p.animal_id=a.id AND p.is_public=1 ORDER BY p.is_cover DESC,p.sort_order,p.id LIMIT 1) AS photo_id
+  </sql>
+  <sql id="publicFilters">
+    WHERE a.status=1 AND EXISTS(SELECT 1 FROM ani_rescue_application r WHERE r.id=a.rescue_application_id AND r.status=1)
+    <if test="species != null"> AND a.species_id=#{species}</if>
+    <if test="gender != null"> AND a.gender=#{gender}</if>
+  </sql>
+  <select id="publicAnimals" resultType="com.rescue.vo.AnimalViews$PublicAnimal">
+    SELECT <include refid="publicCols"/> <include refid="archiveJoin"/> <include refid="publicFilters"/>
+    ORDER BY a.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="publicCount" resultType="long">SELECT COUNT(*) FROM ani_animal a <include refid="publicFilters"/></select>
+  <select id="publicAnimal" resultType="com.rescue.vo.AnimalViews$PublicAnimal">
+    SELECT <include refid="publicCols"/> <include refid="archiveJoin"/>
+    WHERE a.id=#{id} AND a.status=1
+      AND EXISTS(SELECT 1 FROM ani_rescue_application r WHERE r.id=a.rescue_application_id AND r.status=1)
+  </select>
+
+  <select id="photos" resultType="com.rescue.vo.AnimalViews$Photo">
+    SELECT id,file_name,file_size,is_cover AS cover,sort_order,is_public AS visible FROM ani_photo
+    <where><if test="rescue != null">rescue_application_id=#{rescue}</if><if test="animal != null">AND animal_id=#{animal}</if>
+      <if test="publicOnly">AND is_public=1</if></where> ORDER BY is_cover DESC,sort_order,id
+  </select>
+  <sql id="photoFile">SELECT p.id,p.file_path,p.file_name,p.animal_id,r.applicant_id
+      FROM ani_photo p LEFT JOIN ani_rescue_application r ON r.id=p.rescue_application_id</sql>
+  <select id="rescueFiles" resultType="com.rescue.entity.AnimalRows$PhotoFile">
+    <include refid="photoFile"/> WHERE p.rescue_application_id=#{id} ORDER BY p.sort_order,p.id
+  </select>
+  <select id="photo" resultType="com.rescue.entity.AnimalRows$PhotoFile">
+    <include refid="photoFile"/> WHERE p.id=#{id}
+  </select>
+  <select id="publicPhoto" resultType="com.rescue.entity.AnimalRows$PhotoFile">
+    <include refid="photoFile"/> JOIN ani_animal a ON a.id=p.animal_id
+    JOIN ani_rescue_application origin ON origin.id=a.rescue_application_id
+    WHERE p.id=#{id} AND p.is_public=1 AND a.status=1 AND origin.status=1
+  </select>
+  <insert id="addPhoto">
+    INSERT INTO ani_photo(rescue_application_id,animal_id,file_path,file_name,file_size,is_cover,sort_order,is_public,uploaded_by)
+    VALUES(#{rescue},#{animal},#{path},#{name},#{size},0,#{order},0,#{actor})
+  </insert>
+  <update id="attachRescuePhotos">
+    UPDATE ani_photo SET animal_id=#{animal} WHERE rescue_application_id=#{rescue} AND animal_id IS NULL
+  </update>
+  <update id="clearCover">UPDATE ani_photo SET is_cover=0 WHERE cover_animal_id=#{animal}</update>
+  <update id="setPhoto">
+    UPDATE ani_photo SET sort_order=#{sort},is_cover=#{cover},is_public=#{visible} WHERE id=#{id} AND animal_id=#{animal}
+  </update>
+
+  <insert id="addMedical">
+    INSERT INTO ani_medical(medical_no,animal_id,medical_type,vaccine_type_id,medical_time,medical_title,medical_description,
+      hospital_name,treatment_result,next_due_date,submitted_by,status,previous_medical_id)
+    VALUES(#{number},#{item.animalId},#{item.medicalType},#{item.vaccineTypeId},#{item.medicalTime},#{item.medicalTitle},
+      #{item.medicalDescription},#{item.hospitalName},#{item.treatmentResult},#{item.nextDueDate},#{actor},0,#{item.previousId})
+  </insert>
+  <select id="lockMedical" resultType="java.lang.Integer">SELECT status FROM ani_medical WHERE id=#{id} FOR UPDATE</select>
+  <select id="medicalRetried" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM ani_medical WHERE previous_medical_id=#{id})
+  </select>
+  <update id="reviewMedical">
+    UPDATE ani_medical SET status=#{status},reviewer_id=#{actor},review_comment=#{reason},reviewed_at=NOW(3)
+    WHERE id=#{id} AND status=0
+  </update>
+  <sql id="medicalCols">
+    m.id,m.medical_no,m.animal_id,a.animal_name,m.medical_type,m.vaccine_type_id,m.medical_time,m.medical_title,
+    m.medical_description,m.hospital_name,m.treatment_result,m.next_due_date,m.submitted_by,u.nickname AS submitter_name,
+    m.previous_medical_id AS previous_id,m.status,r.nickname AS reviewer_name,m.review_comment,m.reviewed_at,m.created_at
+  </sql>
+  <sql id="medicalJoin">
+    FROM ani_medical m JOIN ani_animal a ON a.id=m.animal_id JOIN sys_user u ON u.id=m.submitted_by
+    LEFT JOIN sys_user r ON r.id=m.reviewer_id
+  </sql>
+  <select id="medical" resultType="com.rescue.vo.AnimalViews$Medical">
+    SELECT <include refid="medicalCols"/> <include refid="medicalJoin"/> WHERE m.id=#{id}
+  </select>
+  <sql id="medicalFilters">
+    <where>
+      <if test="owner != null">m.submitted_by=#{owner}</if>
+      <if test="status != null"> AND m.status=#{status}</if>
+    </where>
+  </sql>
+  <select id="medicalList" resultType="com.rescue.vo.AnimalViews$Medical">
+    SELECT <include refid="medicalCols"/> <include refid="medicalJoin"/> <include refid="medicalFilters"/>
+    ORDER BY m.created_at DESC,m.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="medicalCount" resultType="long">SELECT COUNT(*) FROM ani_medical m <include refid="medicalFilters"/></select>
+  <select id="approvedMedical" resultType="com.rescue.vo.AnimalViews$MedicalSummary">
+    SELECT id,medical_type,medical_time,medical_title,treatment_result,next_due_date FROM ani_medical
+    WHERE animal_id=#{animal} AND status=1 ORDER BY medical_time DESC,id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="approvedMedicalCount" resultType="long">SELECT COUNT(*) FROM ani_medical WHERE animal_id=#{animal} AND status=1</select>
+  <insert id="addAttachment">
+    INSERT INTO ani_medical_attachment(medical_id,file_path,file_name,file_type,file_size,uploaded_by)
+    VALUES(#{medical},#{path},#{name},#{type},#{size},#{actor})
+  </insert>
+  <select id="attachments" resultType="com.rescue.vo.AnimalViews$Attachment">
+    SELECT id,file_name,file_size FROM ani_medical_attachment WHERE medical_id=#{medical} ORDER BY id
+  </select>
+  <sql id="medFile">
+    SELECT f.id,f.file_path,f.file_name,m.submitted_by FROM ani_medical_attachment f JOIN ani_medical m ON m.id=f.medical_id
+  </sql>
+  <select id="medicalFiles" resultType="com.rescue.entity.AnimalRows$MedicalFile"><include refid="medFile"/> WHERE m.id=#{medical}</select>
+  <select id="medicalFile" resultType="com.rescue.entity.AnimalRows$MedicalFile"><include refid="medFile"/> WHERE f.id=#{id}</select>
+
+  <insert id="addCare">
+    INSERT INTO ani_daily_care(animal_id,volunteer_id,care_time,feeding_status,mental_status,health_observation,care_content,
+      is_abnormal,abnormal_description)
+    VALUES(#{item.animalId},#{actor},#{item.careTime},#{item.feedingStatus},#{item.mentalStatus},#{item.healthObservation},
+      #{item.careContent},#{item.abnormal},#{item.abnormalDescription})
+  </insert>
+  <sql id="careFilters">
+    <where>
+      <if test="owner != null">c.volunteer_id=#{owner}</if>
+      <if test="animal != null"> AND c.animal_id=#{animal}</if>
+      <if test="abnormal != null"> AND c.is_abnormal=#{abnormal}</if>
+    </where>
+  </sql>
+  <select id="careList" resultType="com.rescue.vo.AnimalViews$Care">
+    SELECT c.id,c.animal_id,a.animal_name,c.volunteer_id,u.nickname AS recorder_name,c.care_time,c.feeding_status,c.mental_status,
+      c.health_observation,c.care_content,c.is_abnormal AS abnormal,c.abnormal_description
+    FROM ani_daily_care c JOIN ani_animal a ON a.id=c.animal_id JOIN sys_user u ON u.id=c.volunteer_id
+    <include refid="careFilters"/> ORDER BY c.care_time DESC,c.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="careCount" resultType="long">SELECT COUNT(*) FROM ani_daily_care c <include refid="careFilters"/></select>
+</mapper>
+

@@ -1,0 +1,43 @@
+server:
+  address: 127.0.0.1
+  port: ${AR_HTTP_PORT:8080}
+  error:
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+  servlet:
+    session:
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        name: RESCUE_SESSION
+        http-only: true
+        same-site: lax
+        secure: ${AR_COOKIE_SECURE:false}
+spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 32MB
+  application:
+    name: animal-rescue-system
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3307/${AR_DB_SCHEMA:animal_rescue_system}?sslMode=PREFERRED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&connectTimeout=4000&socketTimeout=12000
+    username: ${AR_DB_USER:animal_rescue_app}
+    password: ${AR_DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 8
+  sql:
+    init:
+      mode: never
+mybatis:
+  mapper-locations: classpath:/mapper/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    arg-name-based-constructor-auto-mapping: true
+rescue:
+  upload-root: ${AR_UPLOAD_ROOT:uploads}
+  identity:
+    encryption-key: ${AR_ENCRYPTION_KEY}
+    hmac-key: ${AR_HMAC_KEY}
+

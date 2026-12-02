@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.VolunteerMapper">
+    <select id="hasPending" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM vol_application WHERE pending_user_id=#{userId})
+    </select>
+    <select id="latestApplicationStatus" resultType="java.lang.Integer">
+        SELECT status FROM vol_application WHERE user_id=#{userId} ORDER BY created_at DESC,id DESC LIMIT 1
+    </select>
+    <select id="applicationOwner" resultType="java.lang.Long">
+        SELECT user_id FROM vol_application WHERE id=#{id}
+    </select>
+    <select id="profileOwner" resultType="java.lang.Long">
+        SELECT user_id FROM vol_profile WHERE id=#{id}
+    </select>
+    <select id="lockApplication" resultType="com.rescue.entity.VolunteerRows$ApplicationLock">
+        SELECT id,user_id,status,application_reason AS reason FROM vol_application WHERE id=#{id} FOR UPDATE
+    </select>
+    <select id="lockProfile" resultType="com.rescue.entity.VolunteerRows$ProfileLock">
+        SELECT id,user_id,status FROM vol_profile WHERE user_id=#{userId} FOR UPDATE
+    </select>
+    <insert id="addApplication">
+        INSERT INTO vol_application(application_no,user_id,application_reason,service_experience,status)
+        VALUES (#{number},#{user},#{reason},#{experience},0)
+    </insert>
+    <update id="review">
+        UPDATE vol_application SET status=#{status},reviewer_id=#{reviewer},review_comment=#{comment},
+            reviewed_at=CURRENT_TIMESTAMP(3)
+        WHERE id=#{id} AND status=0
+    </update>
+    <insert id="addProfile">
+        INSERT INTO vol_profile(user_id,application_id,volunteer_no,joined_at,status)
+        VALUES (#{user},#{application},#{number},CURRENT_TIMESTAMP(3),1)
+    </insert>
+    <update id="reactivate">
+        UPDATE vol_profile SET application_id=#{application},status=1,revoked_at=NULL,revoke_reason=NULL
+        WHERE id=#{id} AND status=0
+    </update>
+    <update id="revoke">
+        UPDATE vol_profile SET status=0,revoked_at=CURRENT_TIMESTAMP(3),revoke_reason=#{reason}
+        WHERE id=#{id} AND status=1
+    </update>
+    <insert id="recordRevocation">
+        INSERT INTO vol_qualification_revocation(user_id,application_id,revoked_by,revocation_reason,revoked_at)
+        SELECT user_id,application_id,#{actor},revoke_reason,revoked_at FROM vol_profile
+        WHERE id=#{id} AND status=0
+    </insert>
+
+    <sql id="appColumns">
+        a.id,a.application_no,a.user_id,u.username,u.nickname,a.application_reason AS reason,
+        a.service_experience AS experience,a.status,r.nickname AS reviewer_name,a.review_comment,a.reviewed_at,a.created_at
+    </sql>
+    <sql id="appJoin">
+        FROM vol_application a JOIN sys_user u ON u.id=a.user_id
+        LEFT JOIN sys_user r ON r.id=a.reviewer_id
+    </sql>
+    <sql id="appFilters">
+        <where>
+            <if test="owner != null">a.user_id=#{owner}</if>
+            <if test="status != null">AND a.status=#{status}</if>
+            <if test="reviewed">AND a.status IN (1,2)</if>
+            <if test="q != null">AND (a.application_no LIKE CONCAT('%',#{q},'%')
+                OR u.username LIKE CONCAT('%',#{q},'%') OR u.nickname LIKE CONCAT('%',#{q},'%'))</if>
+        </where>
+    </sql>
+    <select id="application" resultType="com.rescue.vo.VolunteerViews$Application">
+        SELECT <include refid="appColumns"/> <include refid="appJoin"/> WHERE a.id=#{id}
+        <if test="owner != null">AND a.user_id=#{owner}</if>
+    </select>
+    <select id="applications" resultType="com.rescue.vo.VolunteerViews$Application">
+        SELECT <include refid="appColumns"/> <include refid="appJoin"/> <include refid="appFilters"/>
+        ORDER BY a.created_at DESC,a.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="applicationCount" resultType="long">
+        SELECT COUNT(*) FROM vol_application a JOIN sys_user u ON u.id=a.user_id <include refid="appFilters"/>
+    </select>
+
+    <sql id="profileColumns">
+        p.id,p.volunteer_no,p.user_id,u.username,u.nickname,p.application_id,p.joined_at,
+        p.status,p.revoked_at,p.revoke_reason,p.updated_at
+    </sql>
+    <sql id="profileFilters">
+        <where>
+            <if test="status != null">p.status=#{status}</if>
+            <if test="q != null">AND (p.volunteer_no LIKE CONCAT('%',#{q},'%')
+                OR u.username LIKE CONCAT('%',#{q},'%') OR u.nickname LIKE CONCAT('%',#{q},'%'))</if>
+        </where>
+    </sql>
+    <select id="profileByUser" resultType="com.rescue.vo.VolunteerViews$Profile">
+        SELECT <include refid="profileColumns"/> FROM vol_profile p JOIN sys_user u ON u.id=p.user_id
+        WHERE p.user_id=#{userId}
+    </select>
+    <select id="profiles" resultType="com.rescue.vo.VolunteerViews$Profile">
+        SELECT <include refid="profileColumns"/> FROM vol_profile p JOIN sys_user u ON u.id=p.user_id
+        <include refid="profileFilters"/>
+        ORDER BY p.updated_at DESC,p.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="profileCount" resultType="long">
+        SELECT COUNT(*) FROM vol_profile p JOIN sys_user u ON u.id=p.user_id <include refid="profileFilters"/>
+    </select>
+
+    <select id="revocations" resultType="com.rescue.vo.VolunteerViews$Revocation">
+        SELECT h.id,h.application_id,a.application_no,u.nickname AS operator_name,
+            h.revocation_reason AS reason,h.revoked_at
+        FROM vol_qualification_revocation h JOIN vol_application a ON a.id=h.application_id AND a.user_id=h.user_id
+        LEFT JOIN sys_user u ON u.id=h.revoked_by
+        WHERE h.user_id=#{userId}
+        ORDER BY h.revoked_at DESC,h.id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="revocationCount" resultType="long">
+        SELECT COUNT(*) FROM vol_qualification_revocation WHERE user_id=#{userId}
+    </select>
+</mapper>
+

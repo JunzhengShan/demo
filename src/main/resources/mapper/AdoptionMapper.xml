@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.AdoptionMapper">
+  <select id="lockWrites" resultType="java.lang.Long" flushCache="true">
+    SELECT id FROM sys_permission WHERE permission_code='adoption:review' FOR UPDATE
+  </select>
+  <select id="identityName" resultType="string">SELECT real_name FROM sys_user_identity WHERE user_id=#{id}</select>
+  <select id="occupied" resultType="boolean">SELECT EXISTS(SELECT 1 FROM adp_application WHERE active_animal_id=#{animal})</select>
+  <select id="hasRelation" resultType="boolean">SELECT EXISTS(SELECT 1 FROM adp_relation WHERE active_animal_id=#{animal})</select>
+  <sql id="applicationCols">
+    a.id,a.application_no,a.animal_id,n.animal_name,a.applicant_id,a.previous_application_id AS previous_id,
+    a.real_name,a.phone,a.address,a.living_environment AS environment,a.pet_experience AS experience,
+    a.adoption_reason AS reason,a.commitment,a.status,a.finish_reason,a.finished_at,a.created_at
+    FROM adp_application a JOIN ani_animal n ON n.id=a.animal_id
+  </sql>
+  <select id="application" resultType="com.rescue.vo.AdoptionViews$Application">
+    SELECT <include refid="applicationCols"/> WHERE a.id=#{id}
+  </select>
+  <select id="activeForAnimal" resultType="com.rescue.vo.AdoptionViews$Application">
+    SELECT <include refid="applicationCols"/> WHERE a.active_animal_id=#{animal}
+  </select>
+  <select id="activeForUser" resultType="com.rescue.vo.AdoptionViews$Application">
+    SELECT <include refid="applicationCols"/> WHERE a.applicant_id=#{user} AND a.status IN (0,1,2,3)
+    ORDER BY a.animal_id,a.id
+  </select>
+  <sql id="applicationFilters">
+    <where>
+      <if test="owner != null">a.applicant_id=#{owner}</if>
+      <if test="status != null"> AND a.status=#{status}</if>
+      <if test="unassigned"> AND a.status=1 AND NOT EXISTS(
+        SELECT 1 FROM adp_home_visit h WHERE h.application_id=a.id AND h.status IN (0,1,2,3,4))</if>
+    </where>
+  </sql>
+  <select id="applications" resultType="com.rescue.vo.AdoptionViews$ApplicationSummary">
+    SELECT a.id,a.application_no,n.animal_name,a.real_name,a.status,a.finish_reason
+    FROM adp_application a JOIN ani_animal n ON n.id=a.animal_id <include refid="applicationFilters"/>
+    ORDER BY a.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="applicationCount" resultType="long">
+    SELECT COUNT(*) FROM adp_application a <include refid="applicationFilters"/>
+  </select>
+  <insert id="apply">
+    INSERT INTO adp_application(application_no,animal_id,applicant_id,previous_application_id,real_name,phone,address,
+      living_environment,pet_experience,adoption_reason,commitment,status)
+    VALUES(#{no},#{v.animalId},#{actor},#{v.previousId},#{name},#{v.phone},#{v.address},#{v.environment},#{v.experience},
+      #{v.reason},#{v.commitment},0)
+  </insert>
+  <update id="applicationState">
+    UPDATE adp_application SET status=#{to},finish_reason=#{reason},
+      finished_at=CASE WHEN #{to} &gt;= 4 THEN NOW(3) ELSE NULL END WHERE id=#{id} AND status=#{from}
+  </update>
+  <insert id="addReview">
+    INSERT INTO adp_review(application_id,review_stage,reviewer_id,review_result,review_comment,reviewed_at,home_visit_id)
+    VALUES(#{id},#{stage},#{actor},#{approved},#{comment},NOW(3),#{home})
+  </insert>
+  <select id="reviews" resultType="com.rescue.vo.AdoptionViews$Review">
+    SELECT r.id,r.review_stage AS stage,r.review_result AS result,r.review_comment AS comment,u.nickname AS reviewer,
+           r.home_visit_id,r.reviewed_at FROM adp_review r JOIN sys_user u ON u.id=r.reviewer_id
+    WHERE r.application_id=#{application} ORDER BY r.review_stage,r.id
+  </select>
+  <sql id="relationCols">
+    r.id,r.relation_no,r.application_id,r.animal_id,a.animal_name,r.adopter_id,r.agreement_no,r.agreement_date,r.adopted_at,
+    r.status,r.end_reason,r.ended_at FROM adp_relation r JOIN ani_animal a ON a.id=r.animal_id
+  </sql>
+  <select id="relation" resultType="com.rescue.vo.AdoptionViews$Relation">
+    SELECT <include refid="relationCols"/> WHERE r.id=#{id}
+  </select>
+  <select id="activeRelation" resultType="com.rescue.vo.AdoptionViews$Relation">
+    SELECT <include refid="relationCols"/> WHERE r.active_animal_id=#{animal}
+  </select>
+  <insert id="addRelation">
+    INSERT INTO adp_relation(relation_no,application_id,animal_id,adopter_id,agreement_no,agreement_date,
+                             adopted_at,status,created_by)
+    SELECT #{number},id,animal_id,applicant_id,#{agreement},#{date},NOW(3),1,#{actor}
+    FROM adp_application WHERE id=#{id} AND status=4
+  </insert>
+  <select id="relations" resultType="com.rescue.vo.AdoptionViews$Relation">
+    SELECT <include refid="relationCols"/> <if test="owner != null"> WHERE r.adopter_id=#{owner}</if>
+    ORDER BY r.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="relationCount" resultType="long">
+    SELECT COUNT(*) FROM adp_relation <if test="owner != null"> WHERE adopter_id=#{owner}</if>
+  </select>
+  <update id="endRelation">
+    UPDATE adp_relation SET status=#{status},end_reason=#{reason},ended_at=NOW(3) WHERE id=#{id} AND status=1
+  </update>
+  <insert id="animalHistory">
+    INSERT INTO ani_status_log(animal_id,previous_status,new_status,change_reason,business_type,business_id,operator_id,changed_at)
+    VALUES(#{animal},#{from},#{to},#{reason},#{kind},#{source},#{actor},NOW(3))
+  </insert>
+
+  <sql id="homeCols">
+    h.id,h.application_id,n.animal_name,h.volunteer_id AS assignee,h.executed_by,h.status,h.scheduled_at,h.visit_at,
+    h.visit_content AS content,h.environment_evaluation AS environment,h.visit_result AS recommendation
+    FROM adp_home_visit h JOIN adp_application a ON a.id=h.application_id JOIN ani_animal n ON n.id=a.animal_id
+  </sql>
+  <select id="home" resultType="com.rescue.vo.AdoptionViews$Home">
+    SELECT <include refid="homeCols"/> WHERE h.id=#{id}
+  </select>
+  <select id="homeForApplication" resultType="com.rescue.vo.AdoptionViews$Home">
+    SELECT <include refid="homeCols"/> WHERE h.application_id=#{id} AND h.status IN (0,1,2,3,4)
+    ORDER BY h.id DESC LIMIT 1
+  </select>
+  <sql id="homeFilters"><where>
+    <if test="user != null">h.volunteer_id=#{user}</if>
+    <if test="application != null"> AND h.application_id=#{application}</if>
+    <if test="queue == 'reassign'"> AND h.status=0 AND h.volunteer_id IS NULL
+      AND EXISTS(SELECT 1 FROM adp_application a WHERE a.id=h.application_id AND a.status=1)</if>
+    <if test="queue == 'work'"> AND h.status=1
+      AND EXISTS(SELECT 1 FROM adp_application a WHERE a.id=h.application_id AND a.status=1)</if>
+  </where></sql>
+  <select id="homes" resultType="com.rescue.vo.AdoptionViews$Home">
+    SELECT <include refid="homeCols"/> <include refid="homeFilters"/> ORDER BY h.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="homeCount" resultType="long">SELECT COUNT(*) FROM adp_home_visit h <include refid="homeFilters"/></select>
+  <insert id="addHome">
+    INSERT INTO adp_home_visit(application_id,volunteer_id,assigned_by,scheduled_at,status)
+      VALUES(#{application},#{user},#{actor},#{time},1)
+  </insert>
+  <update id="assignHome">
+    UPDATE adp_home_visit SET volunteer_id=#{user},assigned_by=#{actor},scheduled_at=#{time},status=1
+      WHERE id=#{id} AND status IN (0,1)
+  </update>
+  <update id="submitHome">
+    UPDATE adp_home_visit SET executed_by=#{actor},visit_at=#{v.visitAt},visit_content=#{v.content},
+      environment_evaluation=#{v.environment},visit_result=#{v.recommendation},status=2
+      WHERE id=#{id} AND status=1 AND volunteer_id=#{actor}
+  </update>
+  <update id="homeState">UPDATE adp_home_visit SET status=#{status} WHERE id=#{id} AND status=2</update>
+  <update id="cancelHomes">UPDATE adp_home_visit SET status=5 WHERE application_id=#{application} AND status IN (0,1,2)</update>
+  <update id="cancelAnimalHomes">
+    UPDATE adp_home_visit h JOIN adp_application a ON a.id=h.application_id
+      SET h.status=5 WHERE a.animal_id=#{animal} AND h.status IN (0,1,2)
+  </update>
+  <select id="assignedHomes" resultType="com.rescue.vo.AdoptionViews$Home">
+    SELECT <include refid="homeCols"/> WHERE h.volunteer_id=#{user} AND h.status IN (0,1,2) ORDER BY h.id
+  </select>
+  <update id="detachHome">
+    UPDATE adp_home_visit SET volunteer_id=NULL,status=CASE WHEN status=2 THEN 2 ELSE 0 END WHERE id=#{id}
+  </update>
+
+  <sql id="followCols">
+    f.id,f.relation_id,a.animal_name,f.volunteer_id AS assignee,f.executed_by,f.status,f.planned_date,f.actual_date,
+    f.animal_condition AS `condition`,f.followup_content AS content,f.is_abnormal AS abnormal,
+    f.abnormal_description,f.review_comment,f.reviewed_at
+    FROM adp_followup f JOIN adp_relation r ON r.id=f.relation_id JOIN ani_animal a ON a.id=r.animal_id
+  </sql>
+  <select id="follow" resultType="com.rescue.vo.AdoptionViews$Follow">SELECT <include refid="followCols"/> WHERE f.id=#{id}</select>
+  <sql id="followFilters"><where>
+    <if test="user != null">f.volunteer_id=#{user}</if>
+    <if test="relation != null"> AND f.relation_id=#{relation}</if>
+    <if test="queue == 'reassign'"> AND f.status IN (0,4) AND f.volunteer_id IS NULL
+      AND EXISTS(SELECT 1 FROM adp_relation r WHERE r.id=f.relation_id AND r.status=1)</if>
+    <if test="queue == 'review'"> AND f.status=2
+      AND EXISTS(SELECT 1 FROM adp_relation r WHERE r.id=f.relation_id AND r.status=1)</if>
+    <if test="queue == 'work'"> AND f.status IN (1,4)
+      AND EXISTS(SELECT 1 FROM adp_relation r WHERE r.id=f.relation_id AND r.status=1)</if>
+  </where></sql>
+  <select id="follows" resultType="com.rescue.vo.AdoptionViews$Follow">
+    SELECT <include refid="followCols"/> <include refid="followFilters"/> ORDER BY f.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="followCount" resultType="long">SELECT COUNT(*) FROM adp_followup f <include refid="followFilters"/></select>
+  <insert id="addFollow">
+    INSERT INTO adp_followup(relation_id,volunteer_id,assigned_by,planned_date,is_abnormal,status)
+      VALUES(#{relation},#{user},#{actor},#{date},0,1)
+  </insert>
+  <update id="assignFollow">
+    UPDATE adp_followup SET volunteer_id=#{user},assigned_by=#{actor},planned_date=#{date},status=1,
+      actual_date=NULL,animal_condition=NULL,followup_content=NULL,is_abnormal=0,abnormal_description=NULL,executed_by=NULL,
+      reviewer_id=NULL,review_comment=NULL,reviewed_at=NULL WHERE id=#{id} AND status IN (0,1,4)
+  </update>
+  <update id="submitFollow">
+    UPDATE adp_followup SET executed_by=#{actor},actual_date=#{v.actualDate},animal_condition=#{v.condition},
+      followup_content=#{v.content},is_abnormal=#{v.abnormal},abnormal_description=#{v.abnormalDescription},status=2,
+      reviewer_id=NULL,review_comment=NULL,reviewed_at=NULL
+      WHERE id=#{id} AND status IN (1,4) AND volunteer_id=#{actor}
+  </update>
+  <update id="reviewFollow">
+    UPDATE adp_followup SET reviewer_id=#{actor},review_comment=#{reason},reviewed_at=NOW(3),status=#{status}
+      WHERE id=#{id} AND status=2
+  </update>
+  <update id="cancelFollows">UPDATE adp_followup SET status=5 WHERE relation_id=#{relation} AND status IN (0,1,2,4)</update>
+  <update id="cancelAnimalFollows">
+    UPDATE adp_followup f JOIN adp_relation r ON r.id=f.relation_id
+      SET f.status=5 WHERE r.animal_id=#{animal} AND f.status IN (0,1,2,4)
+  </update>
+  <select id="assignedFollows" resultType="com.rescue.vo.AdoptionViews$Follow">
+    SELECT <include refid="followCols"/> WHERE f.volunteer_id=#{user} AND f.status IN (0,1,2,4) ORDER BY f.id
+  </select>
+  <update id="detachFollow">
+    UPDATE adp_followup SET volunteer_id=NULL,status=CASE WHEN status=1 THEN 0 ELSE status END WHERE id=#{id}
+  </update>
+  <insert id="event">
+    INSERT INTO adp_task_history(home_visit_id,followup_id,event_code,previous_assignee_id,new_assignee_id,operator_id,
+                                 reason,record_snapshot)
+    VALUES(#{home},#{follow},#{kind},#{old},#{next},#{actor},#{reason},#{snapshot})
+  </insert>
+  <select id="events" resultType="com.rescue.vo.AdoptionViews$Event">
+    SELECT id,event_code,previous_assignee_id,new_assignee_id,operator_id,reason,
+      CAST(record_snapshot AS CHAR CHARACTER SET utf8mb4) AS snapshot,occurred_at
+    FROM adp_task_history
+    <choose><when test="home != null">WHERE home_visit_id=#{home}</when><otherwise>WHERE followup_id=#{follow}</otherwise></choose>
+    ORDER BY id
+  </select>
+  <select id="candidates" resultType="com.rescue.vo.AdoptionViews$Candidate">
+    SELECT DISTINCT u.id,u.nickname,u.username FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.id
+    JOIN sys_role r ON r.id=ur.role_id AND r.status=1
+    JOIN sys_role_permission rp ON rp.role_id=r.id JOIN sys_permission p ON p.id=rp.permission_id AND p.status=1
+    WHERE u.status=1 AND p.permission_code=#{permission} AND (r.role_code='ADMIN' OR (r.role_code='VOLUNTEER'
+      AND EXISTS(SELECT 1 FROM vol_profile v JOIN vol_application a ON a.id=v.application_id AND a.status=1
+                 WHERE v.user_id=u.id AND v.status=1)))
+    ORDER BY u.nickname,u.id
+  </select>
+
+  <insert id="addBlock">
+    INSERT INTO adp_blacklist(user_id,reason,status,created_by) VALUES(#{user},#{reason},1,#{actor})
+  </insert>
+  <update id="removeBlock">
+    UPDATE adp_blacklist SET status=0,removed_by=#{actor},removed_at=NOW(3),remove_reason=#{reason} WHERE id=#{id} AND status=1
+  </update>
+  <select id="blocks" resultType="com.rescue.vo.AdoptionViews$Block">
+    SELECT b.id,b.user_id,u.username,b.status,b.reason,b.remove_reason,b.created_at,b.removed_at FROM adp_blacklist b
+    JOIN sys_user u ON u.id=b.user_id ORDER BY b.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="blockCount" resultType="long">SELECT COUNT(*) FROM adp_blacklist</select>
+  <insert id="attach">
+    INSERT INTO adp_attachment(application_id,home_visit_id,relation_id,followup_id,file_name,file_path,
+       file_type,file_size,uploaded_by) VALUES(#{application},#{home},#{relation},#{follow},#{name},#{path},#{type},#{size},#{actor})
+  </insert>
+  <sql id="attachmentCols">id,file_path,file_name,file_size,application_id,home_visit_id,relation_id,followup_id,uploaded_by</sql>
+  <select id="attachments" resultType="com.rescue.vo.AdoptionViews$File">
+    SELECT <include refid="attachmentCols"/> FROM adp_attachment
+    <choose>
+      <when test="application != null">WHERE application_id=#{application}</when>
+      <when test="home != null">WHERE home_visit_id=#{home}</when>
+      <when test="relation != null">WHERE relation_id=#{relation}</when>
+      <otherwise>WHERE followup_id=#{follow}</otherwise>
+    </choose> ORDER BY id
+  </select>
+  <select id="file" resultType="com.rescue.vo.AdoptionViews$File">
+    SELECT <include refid="attachmentCols"/> FROM adp_attachment WHERE id=#{id}
+  </select>
+</mapper>
+

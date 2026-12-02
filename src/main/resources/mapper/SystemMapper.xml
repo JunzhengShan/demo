@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.SystemMapper">
+    <sql id="accountColumns">id, username, nickname, phone, email, status, session_version, created_at</sql>
+    <select id="findUser" resultType="com.rescue.entity.Rows$User">
+        SELECT <include refid="accountColumns"/>, password_hash FROM sys_user WHERE id = #{id}
+    </select>
+    <select id="findByUsername" resultType="com.rescue.entity.Rows$User">
+        SELECT <include refid="accountColumns"/>, password_hash FROM sys_user WHERE username = #{username}
+    </select>
+    <select id="lockUser" resultType="com.rescue.entity.Rows$User" flushCache="true">
+        SELECT <include refid="accountColumns"/>, password_hash FROM sys_user WHERE id = #{id} FOR UPDATE
+    </select>
+    <select id="loginState" resultType="com.rescue.entity.Rows$LoginState">
+        SELECT id, username, status, session_version FROM sys_user WHERE id = #{id}
+    </select>
+    <select id="authorities" resultType="com.rescue.entity.Rows$Authority">
+        SELECT r.role_code, p.permission_code
+        FROM sys_user_role ur JOIN sys_role r ON r.id = ur.role_id AND r.status = 1
+        LEFT JOIN sys_role_permission rp ON rp.role_id = r.id
+        LEFT JOIN sys_permission p ON p.id = rp.permission_id AND p.status = 1
+        WHERE ur.user_id = #{id}
+        AND (r.role_code != 'VOLUNTEER' OR EXISTS (
+            SELECT 1 FROM vol_profile v
+            JOIN vol_application a ON a.id = v.application_id AND a.user_id = v.user_id AND a.status = 1
+            WHERE v.status = 1 AND v.user_id = ur.user_id
+        ))
+        ORDER BY r.role_code, p.permission_code
+    </select>
+    <select id="lastId" resultType="long" useCache="false" flushCache="true">SELECT LAST_INSERT_ID()</select>
+    <insert id="insertUser">
+        INSERT INTO sys_user(username,nickname,password_hash) VALUES(#{username},#{nickname},#{hash})
+    </insert>
+    <update id="updateProfile">
+        UPDATE sys_user SET nickname=#{nickname}, phone=#{phone}, email=#{email} WHERE id=#{id}
+    </update>
+    <update id="updatePassword">
+        UPDATE sys_user SET password_hash=#{hash}, session_version=session_version+1 WHERE id=#{id}
+    </update>
+    <update id="setStatus">
+        UPDATE sys_user SET status=#{status}, session_version=session_version+1 WHERE id=#{id}
+    </update>
+    <update id="bumpSessionVersion">
+        UPDATE sys_user SET session_version=session_version+1 WHERE id=#{id}
+    </update>
+    <update id="recordLogin">
+        UPDATE sys_user SET last_login_time=CURRENT_TIMESTAMP(3) WHERE id=#{id}
+    </update>
+    <sql id="userFilters">
+        <where>
+            <if test="q != null">(username LIKE CONCAT('%',#{q},'%') OR nickname LIKE CONCAT('%',#{q},'%'))</if>
+            <if test="status != null">AND status=#{status}</if>
+        </where>
+    </sql>
+    <select id="userList" resultType="com.rescue.entity.Rows$User">
+        SELECT <include refid="accountColumns"/>, NULL password_hash FROM sys_user
+        <include refid="userFilters"/> ORDER BY id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="userCount" resultType="long">
+        SELECT COUNT(*) FROM sys_user <include refid="userFilters"/>
+    </select>
+
+    <select id="findRole" resultType="com.rescue.entity.Rows$Role">
+        SELECT id,role_code,role_name,status FROM sys_role WHERE role_code=#{code}
+    </select>
+    <select id="lockRole" resultType="com.rescue.entity.Rows$Role" flushCache="true">
+        SELECT id,role_code,role_name,status FROM sys_role WHERE role_code=#{code} FOR UPDATE
+    </select>
+    <select id="roles" resultType="com.rescue.entity.Rows$Role">
+        SELECT id,role_code,role_name,status FROM sys_role ORDER BY id
+    </select>
+    <select id="userRoles" resultType="com.rescue.entity.Rows$Role">
+        SELECT r.id,r.role_code,r.role_name,r.status FROM sys_role r
+        JOIN sys_user_role ur ON r.id=ur.role_id WHERE ur.user_id=#{id} ORDER BY r.id
+    </select>
+    <select id="hasRole" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM sys_user_role WHERE user_id=#{userId} AND role_id=#{roleId})
+    </select>
+    <select id="activeAdminCount" resultType="long">
+        SELECT COUNT(*) FROM sys_user_role ur JOIN sys_role r ON r.id=ur.role_id
+        JOIN sys_user u ON u.id=ur.user_id WHERE r.role_code='ADMIN' AND r.status=1 AND u.status=1
+    </select>
+    <select id="assignedAdminCount" resultType="long">
+        SELECT COUNT(*) FROM sys_user_role ur JOIN sys_role r ON r.id=ur.role_id WHERE r.role_code='ADMIN'
+    </select>
+    <insert id="addRole">
+        INSERT INTO sys_user_role(user_id,role_id,granted_by) VALUES(#{userId},#{roleId},#{actor})
+    </insert>
+    <delete id="removeRole">DELETE FROM sys_user_role WHERE user_id=#{userId} AND role_id=#{roleId}</delete>
+    <select id="permissions" resultType="com.rescue.entity.Rows$Permission">
+        SELECT id,permission_code,permission_name,module_code,status FROM sys_permission ORDER BY id
+    </select>
+    <select id="rolePermissions" resultType="string">
+        SELECT p.permission_code FROM sys_role_permission rp JOIN sys_permission p ON p.id=rp.permission_id
+        WHERE rp.role_id=#{roleId} ORDER BY p.permission_code
+    </select>
+    <delete id="clearPermissions">DELETE FROM sys_role_permission WHERE role_id=#{roleId}</delete>
+    <insert id="insertPermissions">
+        INSERT INTO sys_role_permission(role_id,permission_id)
+        SELECT #{roleId}, id FROM sys_permission WHERE status=1 AND permission_code IN
+        <foreach collection="codes" item="code" open="(" separator="," close=")">#{code}</foreach>
+    </insert>
+    <select id="hasVolunteerProfile" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM vol_profile v
+            JOIN vol_application a ON a.id = v.application_id AND a.user_id = v.user_id AND a.status = 1
+            WHERE v.status = 1 AND v.user_id = #{id}
+        )
+    </select>
+    <select id="hasAdoptionBlacklist" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM adp_blacklist WHERE user_id=#{id} AND status=1)
+    </select>
+
+    <select id="hasIdentity" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM sys_user_identity WHERE user_id=#{userId})
+    </select>
+    <select id="getIdentity" resultType="com.rescue.entity.Rows$Identity">
+        SELECT user_id,real_name,id_card_encrypted,cipher_key_version,bound_at FROM sys_user_identity
+        WHERE user_id=#{userId}
+    </select>
+    <insert id="bindIdentity">
+        INSERT INTO sys_user_identity(user_id,real_name,id_card_encrypted,id_card_digest,cipher_key_version)
+        VALUES(#{userId},#{name},#{cipher},#{digest},1)
+    </insert>
+
+    <sql id="typeFilter">
+        <where><if test="q != null">dict_code LIKE CONCAT('%',#{q},'%') OR dict_name LIKE CONCAT('%',#{q},'%')</if></where>
+    </sql>
+    <select id="dictTypes" resultType="com.rescue.entity.Rows$DictType">
+        SELECT id,dict_code,dict_name,description,status FROM sys_dict_type <include refid="typeFilter"/>
+        ORDER BY id LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="dictTypeCount" resultType="long">
+        SELECT COUNT(*) FROM sys_dict_type <include refid="typeFilter"/>
+    </select>
+    <select id="getDictType" resultType="com.rescue.entity.Rows$DictType">
+        SELECT id,dict_code,dict_name,description,status FROM sys_dict_type WHERE id=#{id}
+    </select>
+    <select id="lockDictType" resultType="com.rescue.entity.Rows$DictType" flushCache="true">
+        SELECT id,dict_code,dict_name,description,status FROM sys_dict_type WHERE id=#{id} FOR UPDATE
+    </select>
+    <insert id="addDictType">
+        INSERT INTO sys_dict_type(dict_code,dict_name,description,status)
+        VALUES(#{code},#{name},#{description},#{status})
+    </insert>
+    <update id="editDictType">
+        UPDATE sys_dict_type SET dict_name=#{name},description=#{description},status=#{status} WHERE id=#{id}
+    </update>
+    <select id="dictItems" resultType="com.rescue.entity.Rows$DictItem">
+        SELECT id,dict_type_id,item_code,item_label,sort_order,status FROM sys_dict_item WHERE dict_type_id=#{typeId}
+        ORDER BY sort_order,id LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="dictItemCount" resultType="long">
+        SELECT COUNT(*) FROM sys_dict_item WHERE dict_type_id=#{typeId}
+    </select>
+    <select id="getDictItem" resultType="com.rescue.entity.Rows$DictItem">
+        SELECT id,dict_type_id,item_code,item_label,sort_order,status FROM sys_dict_item
+        WHERE dict_type_id=#{typeId} AND id=#{id}
+    </select>
+    <insert id="addDictItem">
+        INSERT INTO sys_dict_item(dict_type_id,item_code,item_label,sort_order,status)
+        VALUES(#{typeId},#{code},#{label},#{order},#{status})
+    </insert>
+    <update id="editDictItem">
+        UPDATE sys_dict_item SET item_label=#{label},sort_order=#{order},status=#{status}
+        WHERE dict_type_id=#{typeId} AND id=#{id}
+    </update>
+
+    <sql id="noticeFields">id,title,content,notice_type,status,published_at,updated_at</sql>
+    <sql id="noticeFilters">
+        <where>
+            <if test="published">status=1</if>
+            <if test="q != null">AND title LIKE CONCAT('%',#{q},'%')</if>
+        </where>
+    </sql>
+    <select id="notices" resultType="com.rescue.entity.Rows$Notice">
+        SELECT <include refid="noticeFields"/> FROM sys_notice <include refid="noticeFilters"/>
+        <choose><when test="published">ORDER BY published_at DESC,id DESC</when><otherwise>ORDER BY updated_at DESC,id DESC</otherwise></choose>
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="noticeCount" resultType="long">
+        SELECT COUNT(*) FROM sys_notice <include refid="noticeFilters"/>
+    </select>
+    <select id="getNotice" resultType="com.rescue.entity.Rows$Notice">
+        SELECT <include refid="noticeFields"/> FROM sys_notice WHERE id=#{id}
+        <if test="published">AND status=1</if>
+    </select>
+    <select id="lockNotice" resultType="com.rescue.entity.Rows$Notice" flushCache="true">
+        SELECT <include refid="noticeFields"/> FROM sys_notice WHERE id=#{id} FOR UPDATE
+    </select>
+    <insert id="addNotice">
+        INSERT INTO sys_notice(title,content,notice_type,publisher_id) VALUES(#{title},#{content},#{type},#{actor})
+    </insert>
+    <update id="editNotice">UPDATE sys_notice SET title=#{title},content=#{content},notice_type=#{type} WHERE id=#{id}</update>
+    <update id="publishNotice">UPDATE sys_notice SET status=1,published_at=CURRENT_TIMESTAMP(3) WHERE id=#{id}</update>
+    <update id="withdrawNotice">UPDATE sys_notice SET status=2 WHERE id=#{id}</update>
+
+    <insert id="addLog">
+        INSERT INTO sys_operation_log(operator_id,operator_name,module_code,operation_type,business_type,business_id,result,operated_at)
+        VALUES(#{actor}, (SELECT username FROM sys_user WHERE id=#{actor}), #{module}, #{operation}, #{business},
+               #{objectId}, #{result}, CURRENT_TIMESTAMP(3))
+    </insert>
+    <sql id="logFilters">
+        <where>
+            <if test="module != null">module_code=#{module}</if>
+            <if test="result != null">AND result=#{result}</if>
+        </where>
+    </sql>
+    <select id="logs" resultType="com.rescue.entity.Rows$Audit">
+        SELECT id,operator_id,operator_name,module_code,operation_type,business_type,business_id,result,operated_at
+        FROM sys_operation_log <include refid="logFilters"/> ORDER BY operated_at DESC,id DESC LIMIT #{size} OFFSET #{offset}
+    </select>
+    <select id="logCount" resultType="long">SELECT COUNT(*) FROM sys_operation_log <include refid="logFilters"/></select>
+</mapper>
+

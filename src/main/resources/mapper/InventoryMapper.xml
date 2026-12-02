@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.InventoryMapper">
+  <sql id="dict">
+    FROM sys_dict_item i JOIN sys_dict_type t ON t.id=i.dict_type_id WHERE t.dict_code=#{type} AND t.status=1 AND i.status=1
+  </sql>
+  <select id="choices" resultType="com.rescue.vo.InventoryViews$Choice">
+    SELECT i.id,i.item_label AS label <include refid="dict"/> ORDER BY i.sort_order,i.id
+  </select>
+  <select id="dictionaryItem" resultType="boolean">SELECT EXISTS(SELECT 1 <include refid="dict"/> AND i.id=#{id})</select>
+  <select id="recipients" resultType="com.rescue.vo.InventoryViews$Choice">
+    SELECT u.id,CONCAT(u.nickname,' · ',u.username) AS label FROM sys_user u WHERE u.status=1
+    AND EXISTS(SELECT 1 FROM sys_user_role ur JOIN sys_role r ON r.id=ur.role_id AND r.status=1 WHERE ur.user_id=u.id
+      AND (r.role_code='ADMIN' OR (r.role_code='VOLUNTEER' AND EXISTS(
+        SELECT 1 FROM vol_profile v JOIN vol_application a ON a.id=v.application_id AND a.user_id=v.user_id
+        WHERE v.user_id=u.id AND v.status=1 AND a.status=1))))
+    ORDER BY u.nickname,u.id
+  </select>
+  <select id="lockMaterial" resultType="com.rescue.entity.InventoryRows$MaterialLock" flushCache="true">
+    SELECT id,unit_id,shelf_life_days,status FROM inv_material WHERE id=#{id} FOR UPDATE
+  </select>
+  <select id="hasHistory" resultType="boolean">
+    SELECT EXISTS(SELECT 1 FROM inv_inbound WHERE material_id=#{id}) OR EXISTS(SELECT 1 FROM inv_outbound WHERE material_id=#{id})
+  </select>
+  <insert id="addMaterial">
+    INSERT INTO inv_material(material_no,material_name,category_id,unit_id,specification,shelf_life_days,storage_location,
+      safety_stock,description,status,created_by)
+    VALUES(#{no},#{v.name},#{v.categoryId},#{v.unitId},#{v.specification},#{v.shelfLifeDays},#{v.storageLocation},
+      #{v.safetyStock},#{v.description},#{v.status},#{actor})
+  </insert>
+  <update id="updateMaterial">
+    UPDATE inv_material SET material_name=#{v.name},category_id=#{v.categoryId},unit_id=#{v.unitId},
+       specification=#{v.specification},shelf_life_days=#{v.shelfLifeDays},storage_location=#{v.storageLocation},
+       safety_stock=#{v.safetyStock},description=#{v.description},status=#{v.status} WHERE id=#{id}
+  </update>
+  <sql id="materialColumns">
+    SELECT m.id,m.material_no,m.material_name AS name,m.category_id,c.item_label AS category,m.unit_id,u.item_label AS unit,
+       m.specification,m.shelf_life_days,m.storage_location,m.safety_stock,m.description,m.status,
+       COALESCE(s.total,0) AS total,CASE WHEN m.status=1 THEN COALESCE(s.usable,0) ELSE 0 END AS usable,
+       COALESCE(s.expired,0) AS expired,CAST(#{day} AS DATE) AS business_date
+    FROM inv_material m JOIN sys_dict_item c ON c.id=m.category_id JOIN sys_dict_item u ON u.id=m.unit_id
+    LEFT JOIN (
+      SELECT material_id,SUM(remaining_quantity) AS total,
+        SUM(CASE WHEN expiry_date IS NULL OR expiry_date &gt;= #{day} THEN remaining_quantity ELSE 0 END) AS usable,
+        SUM(CASE WHEN expiry_date &lt; #{day} THEN remaining_quantity ELSE 0 END) AS expired FROM inv_batch GROUP BY material_id
+    ) s ON s.material_id=m.id
+  </sql>
+  <sql id="materialFilters">
+    <where>
+      <if test="category != null">m.category_id=#{category}</if>
+      <if test="status != null"> AND m.status=#{status}</if>
+      <if test="q != null"> AND (m.material_name LIKE CONCAT('%',#{q},'%') OR CONVERT(m.material_no USING utf8mb4) LIKE CONCAT('%',#{q},'%'))</if>
+    </where>
+  </sql>
+  <select id="material" resultType="com.rescue.vo.InventoryViews$Material">
+    <include refid="materialColumns"/> WHERE m.id=#{id}
+  </select>
+  <select id="materials" resultType="com.rescue.vo.InventoryViews$Material">
+    <include refid="materialColumns"/> <include refid="materialFilters"/> ORDER BY m.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="materialCount" resultType="long">SELECT COUNT(*) FROM inv_material m <include refid="materialFilters"/></select>
+
+  <sql id="batchColumns">
+    SELECT b.id,b.batch_no,b.material_id,m.material_name,b.inbound_id,i.inbound_no,b.initial_quantity,b.remaining_quantity,
+      b.production_date,b.expiry_date,b.storage_location,b.inbound_at,(b.expiry_date IS NOT NULL AND b.expiry_date &lt; #{day}) AS expired
+    FROM inv_batch b JOIN inv_material m ON m.id=b.material_id JOIN inv_inbound i ON i.id=b.inbound_id
+  </sql>
+  <sql id="batchFilters">
+    <where>
+      <if test="material != null">b.material_id=#{material}</if>
+      <if test="q != null"> AND (CONVERT(b.batch_no USING utf8mb4) LIKE CONCAT('%',#{q},'%')
+        OR CONVERT(i.inbound_no USING utf8mb4) LIKE CONCAT('%',#{q},'%') OR m.material_name LIKE CONCAT('%',#{q},'%'))</if>
+      <if test="expired != null">
+        <choose>
+          <when test="expired"> AND b.expiry_date &lt; #{day}</when>
+          <otherwise> AND (b.expiry_date IS NULL OR b.expiry_date &gt;= #{day})</otherwise>
+        </choose>
+      </if>
+    </where>
+  </sql>
+  <select id="batch" resultType="com.rescue.vo.InventoryViews$Batch"><include refid="batchColumns"/> WHERE b.id=#{id}</select>
+  <select id="batches" resultType="com.rescue.vo.InventoryViews$Batch">
+    <include refid="batchColumns"/> <include refid="batchFilters"/> ORDER BY b.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="batchCount" resultType="long">
+    SELECT COUNT(*) FROM inv_batch b JOIN inv_material m ON m.id=b.material_id JOIN inv_inbound i ON i.id=b.inbound_id
+    <include refid="batchFilters"/>
+  </select>
+  <select id="stockCandidates" resultType="com.rescue.vo.InventoryViews$Batch" flushCache="true">
+    <include refid="batchColumns"/> WHERE b.material_id=#{material} AND b.remaining_quantity &gt; 0
+    <choose><when test="target != null"> AND b.id=#{target} AND b.expiry_date &lt; #{day}</when>
+      <otherwise> AND (b.expiry_date IS NULL OR b.expiry_date &gt;= #{day})</otherwise></choose>
+    ORDER BY b.id
+    <if test="lock"> FOR UPDATE OF b</if>
+  </select>
+  <insert id="addBatch">
+    INSERT INTO inv_batch(batch_no,material_id,inbound_id,initial_quantity,remaining_quantity,production_date,expiry_date,
+      storage_location,inbound_at) SELECT #{no},material_id,id,quantity,quantity,production_date,expiry_date,
+      storage_location,#{now} FROM inv_inbound WHERE id=#{id} AND status=0
+  </insert>
+  <update id="decrease">
+    UPDATE inv_batch SET remaining_quantity=remaining_quantity-#{quantity}
+    WHERE id=#{id} AND material_id=#{material} AND remaining_quantity=#{before} AND remaining_quantity &gt;= #{quantity}
+  </update>
+
+  <insert id="addInbound">
+    INSERT INTO inv_inbound(inbound_no,material_id,source_type,source_description,quantity,production_date,expiry_date,
+      storage_location,applicant_id,status,previous_inbound_id)
+    VALUES(#{no},#{v.materialId},#{v.sourceType},#{v.sourceDescription},#{v.quantity},
+      #{v.productionDate},#{v.expiryDate},#{v.storageLocation},#{actor},0,#{v.previousId})
+  </insert>
+  <insert id="addOutbound">
+    INSERT INTO inv_outbound(outbound_no,material_id,quantity,purpose,recipient_id,applicant_id,
+       outbound_type,target_batch_id,status,previous_outbound_id)
+    VALUES(#{no},#{v.materialId},#{v.quantity},#{v.purpose},#{v.recipientId},#{actor},#{v.outboundType},#{v.targetBatchId},0,#{v.previousId})
+  </insert>
+  <sql id="inboundColumns">
+    SELECT d.id,d.inbound_no,d.material_id,m.material_name,d.source_type,d.source_description,d.quantity,d.production_date,
+      d.expiry_date,d.storage_location,d.applicant_id,a.nickname AS applicant,d.reviewer_id,
+      r.nickname AS reviewer,d.status,d.review_comment,d.reviewed_at,d.created_at,d.previous_inbound_id AS previous_id,b.id AS batch_id
+    FROM inv_inbound d JOIN inv_material m ON m.id=d.material_id JOIN sys_user a ON a.id=d.applicant_id
+    LEFT JOIN sys_user r ON r.id=d.reviewer_id LEFT JOIN inv_batch b ON b.inbound_id=d.id
+  </sql>
+  <sql id="outboundColumns">
+    SELECT d.id,d.outbound_no,d.material_id,m.material_name,d.quantity,d.purpose,d.recipient_id,u.nickname AS recipient,
+      d.applicant_id,a.nickname AS applicant,d.outbound_type,d.target_batch_id,b.batch_no AS target_batch_no,
+      d.reviewer_id,r.nickname AS reviewer,d.status,d.review_comment,d.reviewed_at,d.created_at,d.previous_outbound_id AS previous_id
+    FROM inv_outbound d JOIN inv_material m ON m.id=d.material_id JOIN sys_user a ON a.id=d.applicant_id
+    JOIN sys_user u ON u.id=d.recipient_id LEFT JOIN sys_user r ON r.id=d.reviewer_id
+    LEFT JOIN inv_batch b ON b.id=d.target_batch_id
+  </sql>
+  <select id="inbound" resultType="com.rescue.vo.InventoryViews$Inbound"><include refid="inboundColumns"/> WHERE d.id=#{id}</select>
+  <select id="outbound" resultType="com.rescue.vo.InventoryViews$Outbound"><include refid="outboundColumns"/> WHERE d.id=#{id}</select>
+  <select id="lockInbound" resultType="java.lang.Integer" flushCache="true">SELECT status FROM inv_inbound WHERE id=#{id} FOR UPDATE</select>
+  <select id="lockOutbound" resultType="java.lang.Integer" flushCache="true">SELECT status FROM inv_outbound WHERE id=#{id} FOR UPDATE</select>
+  <select id="inboundRetried" resultType="boolean">SELECT EXISTS(SELECT 1 FROM inv_inbound WHERE previous_inbound_id=#{id})</select>
+  <select id="outboundRetried" resultType="boolean">SELECT EXISTS(SELECT 1 FROM inv_outbound WHERE previous_outbound_id=#{id})</select>
+  <select id="hasAllocation" resultType="boolean">SELECT EXISTS(SELECT 1 FROM inv_batch_allocation WHERE outbound_id=#{id})</select>
+  <update id="reviewInbound">
+    UPDATE inv_inbound SET status=#{status},reviewer_id=#{actor},review_comment=#{reason},reviewed_at=#{now}
+    WHERE id=#{id} AND status=0 AND applicant_id&lt;&gt;#{actor}
+  </update>
+  <update id="reviewOutbound">
+    UPDATE inv_outbound SET status=#{status},reviewer_id=#{actor},review_comment=#{reason},reviewed_at=#{now}
+    WHERE id=#{id} AND status=0 AND applicant_id&lt;&gt;#{actor}
+  </update>
+  <sql id="documentCommon">
+    <if test="owner != null"> AND d.applicant_id=#{owner}</if>
+    <if test="status != null"> AND d.status=#{status}</if>
+    <if test="material != null"> AND d.material_id=#{material}</if>
+    <if test="since != null"> AND d.created_at &gt;= #{since}</if>
+    <if test="until != null"> AND d.created_at &lt; #{until}</if>
+  </sql>
+  <sql id="inboundFilters"><where>
+    <include refid="documentCommon"/>
+    <if test="q != null"> AND (CONVERT(d.inbound_no USING utf8mb4) LIKE CONCAT('%',#{q},'%') OR m.material_name LIKE CONCAT('%',#{q},'%'))</if>
+  </where></sql>
+  <sql id="outboundFilters"><where>
+    <include refid="documentCommon"/>
+    <if test="type != null"> AND d.outbound_type=#{type}</if>
+    <if test="q != null"> AND (CONVERT(d.outbound_no USING utf8mb4) LIKE CONCAT('%',#{q},'%') OR m.material_name LIKE CONCAT('%',#{q},'%'))</if>
+  </where></sql>
+  <select id="inbounds" resultType="com.rescue.vo.InventoryViews$Inbound">
+    <include refid="inboundColumns"/> <include refid="inboundFilters"/> ORDER BY d.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="inboundCount" resultType="long">
+    SELECT COUNT(*) FROM inv_inbound d JOIN inv_material m ON m.id=d.material_id <include refid="inboundFilters"/>
+  </select>
+  <select id="outbounds" resultType="com.rescue.vo.InventoryViews$Outbound">
+    <include refid="outboundColumns"/> <include refid="outboundFilters"/> ORDER BY d.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="outboundCount" resultType="long">
+    SELECT COUNT(*) FROM inv_outbound d JOIN inv_material m ON m.id=d.material_id <include refid="outboundFilters"/>
+  </select>
+  <insert id="addAllocation">
+    INSERT INTO inv_batch_allocation(outbound_id,batch_id,quantity,created_at,material_id) VALUES(#{id},#{batch},#{quantity},#{now},#{material})
+  </insert>
+  <select id="allocations" resultType="com.rescue.vo.InventoryViews$Allocation">
+    SELECT x.id,x.batch_id,b.batch_no,x.quantity,x.created_at FROM inv_batch_allocation x JOIN inv_batch b ON b.id=x.batch_id
+    WHERE x.outbound_id=#{id} ORDER BY x.id
+  </select>
+
+  <insert id="addMovement">
+    INSERT INTO inv_stock_log(material_id,batch_id,business_type,business_id,change_quantity,before_quantity,after_quantity,
+       operator_id,created_at,inbound_id,outbound_id)
+    VALUES(#{material},#{batch},#{kind},#{source},#{delta},#{before},#{after},#{actor},#{now},#{inbound},#{outbound})
+  </insert>
+  <sql id="movementSource">
+    FROM inv_stock_log g JOIN inv_material m ON m.id=g.material_id JOIN inv_batch b ON b.id=g.batch_id
+      JOIN sys_user u ON u.id=g.operator_id LEFT JOIN inv_inbound i ON i.id=g.inbound_id LEFT JOIN inv_outbound o ON o.id=g.outbound_id
+  </sql>
+  <sql id="movementFilters"><where>
+    <if test="material != null">g.material_id=#{material}</if>
+    <if test="batch != null"> AND g.batch_id=#{batch}</if>
+    <if test="kind != null">
+      <choose>
+        <when test="kind == 'DISPOSAL'"> AND g.business_type='OUTBOUND' AND o.outbound_type=2</when>
+        <when test="kind == 'OUTBOUND'"> AND g.business_type='OUTBOUND' AND o.outbound_type=1</when>
+        <otherwise> AND g.business_type=#{kind}</otherwise>
+      </choose>
+    </if>
+    <if test="q != null"> AND (CONVERT(COALESCE(i.inbound_no,o.outbound_no) USING utf8mb4) LIKE CONCAT('%',#{q},'%')
+      OR CONVERT(b.batch_no USING utf8mb4) LIKE CONCAT('%',#{q},'%') OR m.material_name LIKE CONCAT('%',#{q},'%'))</if>
+    <if test="since != null"> AND g.created_at &gt;= #{since}</if>
+    <if test="until != null"> AND g.created_at &lt; #{until}</if>
+  </where></sql>
+  <select id="movements" resultType="com.rescue.vo.InventoryViews$Movement">
+    SELECT g.id,g.material_id,m.material_name,g.batch_id,b.batch_no,g.business_type,g.business_id,
+      COALESCE(i.inbound_no,o.outbound_no) AS document_no,o.outbound_type,g.change_quantity,g.before_quantity,g.after_quantity,
+      u.nickname AS operator,g.created_at <include refid="movementSource"/> <include refid="movementFilters"/>
+    ORDER BY g.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="movementCount" resultType="long">SELECT COUNT(*) <include refid="movementSource"/> <include refid="movementFilters"/></select>
+  <select id="reconciliation" resultType="com.rescue.vo.InventoryViews$Reconciliation">
+    SELECT (SELECT COUNT(*) FROM inv_batch) AS batches,(SELECT COUNT(*) FROM inv_stock_log) AS movements,
+      (SELECT COUNT(*) FROM inv_batch b WHERE b.remaining_quantity &lt;&gt;
+        COALESCE((SELECT SUM(g.change_quantity) FROM inv_stock_log g WHERE g.batch_id=b.id),0)) AS balance_mismatches,
+      (SELECT COUNT(*) FROM (SELECT before_quantity,
+        LAG(after_quantity,1,0) OVER(PARTITION BY batch_id ORDER BY id) AS previous_after FROM inv_stock_log) chain
+        WHERE chain.before_quantity &lt;&gt; chain.previous_after) AS chain_mismatches,
+      (SELECT COUNT(*) FROM inv_inbound i WHERE i.status=1 AND NOT EXISTS (
+         SELECT 1 FROM inv_batch b JOIN inv_stock_log g ON g.inbound_id=i.id AND g.batch_id=b.id
+         WHERE b.inbound_id=i.id AND b.initial_quantity=i.quantity AND g.change_quantity=i.quantity)) AS approved_inbound_mismatches,
+      (SELECT COUNT(*) FROM inv_outbound o WHERE o.status=1 AND (
+         o.quantity &lt;&gt; COALESCE((SELECT SUM(x.quantity) FROM inv_batch_allocation x WHERE x.outbound_id=o.id),0)
+         OR EXISTS(SELECT 1 FROM inv_batch_allocation x WHERE x.outbound_id=o.id AND NOT EXISTS (
+           SELECT 1 FROM inv_stock_log g WHERE g.outbound_id=o.id AND g.batch_id=x.batch_id AND g.change_quantity=-x.quantity))
+      )) AS approved_outbound_mismatches
+  </select>
+</mapper>
+

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6ef">
+  <title>志愿者资格申请｜社区动物救助站</title>
+  <link rel="stylesheet" href="/assets/site.css">
+  <script src="/assets/site.js" defer></script>
+</head>
+<body data-page="volunteer-application">
+<a class="skip" href="#main">跳至主要内容</a>
+<header class="site-header"><div class="header-inner">
+  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">♡</span><span>社区动物救助站</span></a>
+  <nav id="site-nav" aria-label="主导航"><a href="/">首页</a><a href="/notices.html">站点公告</a></nav>
+</div></header>
+<main class="shell" id="main">
+  <div id="message" class="message" role="status" hidden></div>
+  <header class="page-heading"><p class="eyebrow">志愿服务</p><h1>志愿者资格申请</h1></header>
+  <div class="volunteer-grid">
+    <section class="panel">
+      <h2>提交申请</h2>
+      <div id="eligibility-note" class="callout" role="status">正在读取申请条件…</div>
+      <form id="volunteer-application-form" hidden>
+        <label>申请原因<textarea name="reason" rows="5" required maxlength="4000"></textarea></label>
+        <label>志愿服务经验（选填）<textarea name="experience" rows="3" maxlength="4000"></textarea></label>
+        <button class="button" id="submit-volunteer">提交申请</button>
+      </form>
+    </section>
+    <section class="panel" id="qualification-card" aria-live="polite"><h2>当前资格</h2></section>
+  </div>
+  <section class="panel module-section"><h2>我的志愿者申请</h2><div id="my-volunteer-applications"></div><div id="my-application-detail"></div></section>
+  <section class="panel module-section" id="my-revocation-panel" hidden><h2>资格取消记录</h2><div id="my-revocations"></div></section>
+</main>
+<footer class="site-footer"><div class="footer-inner"><span>城市社区流浪动物救助站</span><a href="/notices.html">站点公告</a></div></footer>
+</body>
+</html>
+
