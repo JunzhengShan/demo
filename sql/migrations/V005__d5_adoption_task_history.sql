@@ -1,0 +1,25 @@
+CREATE TABLE adp_task_history (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    home_visit_id BIGINT NULL,
+    followup_id BIGINT NULL,
+    event_code VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    previous_assignee_id BIGINT NULL,
+    new_assignee_id BIGINT NULL,
+    operator_id BIGINT NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    record_snapshot JSON NULL,
+    occurred_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY(id),
+    KEY ix_d5_history_home(home_visit_id,id),
+    KEY ix_d5_history_followup(followup_id,id),
+    KEY ix_d5_history_previous(previous_assignee_id),
+    KEY ix_d5_history_next(new_assignee_id),
+    KEY ix_d5_history_actor(operator_id),
+    CONSTRAINT fk_d5_history_home FOREIGN KEY(home_visit_id) REFERENCES adp_home_visit(id),
+    CONSTRAINT fk_d5_history_followup FOREIGN KEY(followup_id) REFERENCES adp_followup(id),
+    CONSTRAINT fk_d5_history_previous FOREIGN KEY(previous_assignee_id) REFERENCES sys_user(id),
+    CONSTRAINT fk_d5_history_next FOREIGN KEY(new_assignee_id) REFERENCES sys_user(id),
+    CONSTRAINT fk_d5_history_actor FOREIGN KEY(operator_id) REFERENCES sys_user(id),
+    CONSTRAINT ck_d5_history_owner CHECK ((home_visit_id IS NULL) <> (followup_id IS NULL))
+) ENGINE=InnoDB DEFAULT CHARACTER SET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
