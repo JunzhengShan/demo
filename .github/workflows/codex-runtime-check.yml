@@ -1,0 +1,81 @@
+name: Isolated runtime check
+on:
+  push:
+    branches:
+      - codex/runtime-check-20261203
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AR_DB_SCHEMA: animal_rescue_system_d2_test_20261201
+      AR_DB_USER: animal_rescue_d2_test
+      AR_DB_PASSWORD: ci-local-password-937
+      AR_ENCRYPTION_KEY: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+      AR_HMAC_KEY: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+      AR_UPLOAD_ROOT: ${{ github.workspace }}/.demo-local/d4-test-uploads
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3307/animal_rescue_system_d2_test_20261201?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true
+      SPRING_DATASOURCE_USERNAME: animal_rescue_d2_test
+      SPRING_DATASOURCE_PASSWORD: ci-local-password-937
+    steps:
+      - name: Checkout the project snapshot
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Start an isolated MySQL instance
+        shell: bash
+        run: |
+          docker run -d --network host --name rescue-test-mysql \
+            -e MYSQL_ROOT_PASSWORD=ci-root-password-937 \
+            mysql:8.4 --port=3307
+          ready=0
+          for attempt in $(seq 1 60); do
+            if docker exec rescue-test-mysql mysqladmin -uroot -pci-root-password-937 ping --silent >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then docker logs rescue-test-mysql; exit 1; fi
+          docker exec rescue-test-mysql mysql -uroot -pci-root-password-937 -e "SELECT @@port, VERSION();"
+      - name: Initialize a fresh test database
+        shell: bash
+        run: |
+          python3 tools/prepare.py test-sql
+          python3 -c "from pathlib import Path; p=Path('.demo-local/init-integration-test.sql'); s=p.read_text(encoding='utf-8'); assert 'IDENTIFIED BY RANDOM PASSWORD' in s; p.write_text(s.replace('IDENTIFIED BY RANDOM PASSWORD', \"IDENTIFIED BY 'ci-local-password-937'\"), encoding='utf-8')"
+          docker exec -i rescue-test-mysql mysql -uroot -pci-root-password-937 --default-character-set=utf8mb4 < .demo-local/init-integration-test.sql
+          mkdir -p "$AR_UPLOAD_ROOT"
+      - name: Build the application
+        run: mvn -B -ntp clean package -DskipTests
+      - name: Start the application and check public endpoints
+        shell: bash
+        run: |
+          java -jar target/animal-rescue-system-1.0.0-D7.jar > /tmp/rescue-app.log 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8080/api/auth/session > /tmp/session.json; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then cat /tmp/rescue-app.log; exit 1; fi
+          printf '\nHomepage HTTP: '
+          curl --fail --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/
+          printf 'Guest session: '
+          cat /tmp/session.json
+          printf '\nPublic notices: '
+          curl --fail --silent http://127.0.0.1:8080/api/public/notices
+          printf '\nApplication started successfully.\n'
+      - name: Run the project integration tests
+        run: mvn -B -ntp verify
