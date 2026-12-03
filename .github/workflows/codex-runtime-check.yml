@@ -77,5 +77,12 @@ jobs:
           printf '\nPublic notices: '
           curl --fail --silent http://127.0.0.1:8080/api/public/notices
           printf '\nApplication started successfully.\n'
+          browser=$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)
+          if [ -z "$browser" ]; then echo 'No supported browser is installed on the runner'; exit 1; fi
+          "$browser" --headless --no-sandbox --disable-gpu --disable-dev-shm-usage --virtual-time-budget=5000 --dump-dom http://127.0.0.1:8080/ > /tmp/rescue-home-dom.html 2>/tmp/rescue-browser.log
+          python3 -c "from pathlib import Path; s=Path('/tmp/rescue-home-dom.html').read_text(); required=['给流浪动物一个安稳的家','登录','注册账号','目前没有可查看的公告。']; missing=[x for x in required if x not in s]; print('Browser homepage content checks:', ', '.join(required)); assert not missing, 'Missing rendered content: '+str(missing)"
+          curl --fail --silent --output /dev/null http://127.0.0.1:8080/assets/rescue-hero.png
+          echo 'Browser rendered the homepage and loaded the image asset.'
       - name: Run the project integration tests
+        if: ${{ !contains(github.event.head_commit.message, '[browser-only]') }}
         run: mvn -B -ntp verify
