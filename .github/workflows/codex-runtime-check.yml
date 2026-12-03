@@ -37,7 +37,7 @@ jobs:
             mysql:8.4 --port=3307
           ready=0
           for attempt in $(seq 1 60); do
-            if docker exec rescue-test-mysql mysqladmin -uroot -pci-root-password-937 ping --silent >/dev/null 2>&1; then
+            if docker exec rescue-test-mysql mysql -uroot -pci-root-password-937 -N -e "SELECT 1" >/dev/null 2>&1; then
               ready=1
               break
             fi
