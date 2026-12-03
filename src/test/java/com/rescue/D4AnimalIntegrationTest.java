@@ -351,6 +351,22 @@ class D4AnimalIntegrationTest {
         assertEquals(id,filtered.get("items").get(0).get("id").asLong());
     }
 
+    @Test
+    void archiveRescueDateFiltersIncludeBothDatesAndKeepPaginationCounts() {
+        String name="D4 date filter-"+RUN;
+        long id=newAnimal(name);
+        String query=java.net.URLEncoder.encode(name,java.nio.charset.StandardCharsets.UTF_8);
+        String path=ANIMALS+"?q="+query+"&species="+species+"&breed="+breed+"&status=0";
+        var within=staff.browser().get(path+"&rescueFrom=2026-11-30&rescueTo=2026-11-30").expect(200);
+        assertEquals(1,within.get("total").asInt());
+        assertEquals(id,within.get("items").get(0).get("id").asLong());
+        assertEquals(0,staff.browser().get(path+"&rescueTo=2026-11-29").expect(200).get("total").asInt());
+        assertEquals(0,staff.browser().get(path+"&rescueFrom=2026-12-01").expect(200).get("total").asInt());
+        staff.browser().get(path+"&rescueFrom=2026-12-01&rescueTo=2026-11-30").expect(400);
+        staff.browser().get(path+"&rescueFrom=invalid").expect(400);
+        new Browser(url).get(path+"&rescueFrom=2026-11-30").expect(401);
+    }
+
     private record Member(long id,String name,Browser browser) {}
     private static Member user(String label,String role) {
         String name="d4_"+RUN+"_"+label;

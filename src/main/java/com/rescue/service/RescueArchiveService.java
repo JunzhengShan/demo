@@ -10,6 +10,7 @@ import com.rescue.mapper.SystemMapper;
 import com.rescue.security.Principal;
 import com.rescue.vo.AnimalViews;
 import java.util.List;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -118,12 +119,17 @@ public class RescueArchiveService {
     }
 
     @Transactional(readOnly=true)
-    public Page<AnimalViews.Archive> archives(Principal actor,String search,Long species,Long breed,Integer status,Page.Request page) {
+    public Page<AnimalViews.Archive> archives(Principal actor,String search,Long species,Long breed,Integer status,LocalDate rescueFrom,LocalDate rescueTo,Page.Request page) {
         access.read(actor,INTERNAL);
         domain(status,3);
+        if ((rescueFrom != null && (rescueFrom.getYear() < 1000 || rescueFrom.getYear() > 9998))
+                || (rescueTo != null && (rescueTo.getYear() < 1000 || rescueTo.getYear() > 9998))
+                || (rescueFrom != null && rescueTo != null && rescueFrom.isAfter(rescueTo))) {
+            throw Problem.invalid("救助日期范围无效");
+        }
         String q=Input.search(search);
-        return new Page<>(db.archives(q,species,breed,status,page.offset(),page.size()),
-                db.archiveCount(q,species,breed,status),page.page(),page.size());
+        return new Page<>(db.archives(q,species,breed,status,rescueFrom,rescueTo == null ? null : rescueTo.plusDays(1),page.offset(),page.size()),
+                db.archiveCount(q,species,breed,status,rescueFrom,rescueTo == null ? null : rescueTo.plusDays(1)),page.page(),page.size());
     }
 
     public AnimalViews.Archive archive(Principal actor,long id) {

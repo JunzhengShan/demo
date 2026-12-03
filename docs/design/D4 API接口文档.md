@@ -25,7 +25,7 @@
 | GET `/rescues` | 按 `status` 与 `mine` 分页。默认本人。全量要求 `animal:rescue:review` |
 | GET `/rescues/{id}`、`/rescues/{id}/photos` | 本人提交或有审核权的管理员可查 |
 | POST `/rescues/{id}/review` | `approved` 布尔值，`reason` 最多 500 字符且驳回必填。权限 `animal:rescue:review` |
-| GET `/archives`、`/archives/{id}` | `q` 检索编号或名称，`species,breed,status` 精确筛选。权限 `animal:internal:read` |
+| GET `/archives`、`/archives/{id}` | `q` 检索编号或名称，`species,breed,status` 精确筛选，`rescueFrom,rescueTo` 按救助日期筛选（含起止日，格式 YYYY-MM-DD）。权限 `animal:internal:read` |
 | PUT `/archives/{id}` | 基础档案资料 `details`。权限 `animal:archive:manage` |
 | POST `/archives/{id}/status` | `status,reason`。权限 `animal:archive:manage`，依据状态机及依赖校验 |
 | GET `/archives/{id}/history` | 分页返回生命周期历史，权限 `animal:internal:read` |

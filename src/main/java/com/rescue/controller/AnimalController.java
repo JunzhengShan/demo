@@ -10,9 +10,11 @@ import com.rescue.service.RescueArchiveService;
 import com.rescue.vo.AnimalViews;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.*;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -85,8 +87,9 @@ public class AnimalController {
     @GetMapping("/api/staff/animals/archives")
     Api<Page<AnimalViews.Archive>> archives(@AuthenticationPrincipal Principal who,@RequestParam(required=false) String q,
             @RequestParam(required=false) Long species,@RequestParam(required=false) Long breed,
-            @RequestParam(required=false) Integer status,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="10") int size) {
-        return Api.ok(archives.archives(who,q,species,breed,status,new Page.Request(page,size)));
+            @RequestParam(required=false) Integer status,@RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate rescueFrom,
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate rescueTo,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="10") int size) {
+        return Api.ok(archives.archives(who,q,species,breed,status,rescueFrom,rescueTo,new Page.Request(page,size)));
     }
 
     @GetMapping("/api/staff/animals/archives/{id}")

@@ -375,9 +375,9 @@ public class InventoryService {
                 item.outboundType(),item.targetBatchId(),item.previousId());
     }
 
-    private static BigDecimal quantity(BigDecimal amount,boolean allowZero) {
+    static BigDecimal quantity(BigDecimal amount,boolean allowZero) {
         if (amount==null || amount.signum()<0 || (!allowZero && amount.signum()==0)
-            || amount.precision()-amount.scale()>9 || amount.scale()>3) {
+            || (long) amount.precision()-amount.scale()>9 || amount.scale()>3) {
             throw Problem.invalid("数量须符合 DECIMAL(12,3) 且在允许范围内");
         }
         return amount.setScale(3);

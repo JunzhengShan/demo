@@ -4,6 +4,7 @@ import com.rescue.dto.AnimalRequests;
 import com.rescue.entity.AnimalRows;
 import com.rescue.vo.AnimalViews;
 import java.util.List;
+import java.time.LocalDate;
 import org.apache.ibatis.annotations.Param;
 
 public interface AnimalMapper {
@@ -30,8 +31,8 @@ public interface AnimalMapper {
     List<AnimalViews.History> history(@Param("id") long id,@Param("offset") int offset,@Param("size") int size);
     long historyCount(long id);
     List<AnimalViews.Archive> archives(@Param("q") String q,@Param("species") Long species,@Param("breed") Long breed,
-                                      @Param("status") Integer status,@Param("offset") int offset,@Param("size") int size);
-    long archiveCount(@Param("q") String q,@Param("species") Long species,@Param("breed") Long breed,@Param("status") Integer status);
+                                      @Param("status") Integer status,@Param("from") LocalDate from,@Param("until") LocalDate until,@Param("offset") int offset,@Param("size") int size);
+    long archiveCount(@Param("q") String q,@Param("species") Long species,@Param("breed") Long breed,@Param("status") Integer status,@Param("from") LocalDate from,@Param("until") LocalDate until);
     List<AnimalViews.PublicAnimal> publicAnimals(@Param("species") Long species,@Param("gender") Integer gender,
                                                 @Param("offset") int offset,@Param("size") int size);
     long publicCount(@Param("species") Long species,@Param("gender") Integer gender);

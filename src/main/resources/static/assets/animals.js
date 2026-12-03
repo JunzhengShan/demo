@@ -281,7 +281,8 @@ async function animalWorkbench(session) {
       [row.animalNo,row.animalName,row.species,row.breed,status(life[row.status]),action("查看档案",()=>show(row.id))],
       [{name:"q",label:"编号或名称"},{name:"species",label:"种类",options:[["","全部"],...species]},
         {name:"breed",label:"品种",options:[["","全部"],...breeds]},
-        {name:"status",label:"生命周期",options:[["","全部"],...life.map((label,i)=>[i,label])]}]);
+        {name:"status",label:"生命周期",options:[["","全部"],...life.map((label,i)=>[i,label])]},
+        {name:"rescueFrom",label:"救助日期起",type:"date"},{name:"rescueTo",label:"救助日期止",type:"date"}]);
     host.append(extra);
     if (selected.id) await show(selected.id);
 

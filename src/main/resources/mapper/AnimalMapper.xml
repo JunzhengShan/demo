@@ -111,6 +111,8 @@
       <if test="species != null"> AND a.species_id=#{species}</if>
       <if test="breed != null"> AND a.breed_id=#{breed}</if>
       <if test="status != null"> AND a.status=#{status}</if>
+      <if test="from != null"> AND a.rescue_time &gt;= #{from}</if>
+      <if test="until != null"> AND a.rescue_time &lt; #{until}</if>
     </where>
   </sql>
   <select id="archives" resultType="com.rescue.vo.AnimalViews$Archive">
