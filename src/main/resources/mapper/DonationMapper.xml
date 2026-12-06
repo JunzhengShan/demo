@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.rescue.mapper.DonationMapper">
+  <sql id="entrySelect">
+    SELECT d.*,u.nickname AS donor_name,m.material_name AS actual_material,di.item_label AS actual_unit
+    FROM donation d JOIN sys_user u ON u.id=d.donor_id
+    LEFT JOIN inv_material m ON m.id=d.actual_material_id
+    LEFT JOIN sys_dict_item di ON di.id=m.unit_id
+  </sql>
+  <select id="entry" resultType="com.rescue.vo.DonationViews$Entry">
+    <include refid="entrySelect"/> WHERE d.id=#{id}
+  </select>
+  <select id="lock" resultType="long">SELECT id FROM donation WHERE id=#{id} FOR UPDATE</select>
+  <select id="hasReceipt" resultType="boolean">SELECT EXISTS(SELECT 1 FROM donation WHERE actual_material_id=#{material})</select>
+  <select id="resubmitted" resultType="boolean">SELECT EXISTS(SELECT 1 FROM donation WHERE previous_id=#{id})</select>
+  <sql id="filters">
+    <where>
+      <if test="owner != null">d.donor_id=#{owner}</if>
+      <if test="kind != null">AND d.kind=#{kind}</if>
+      <if test="status != null">AND d.status=#{status}</if>
+      <if test="q != null">
+        AND (LOCATE(#{q},d.donation_no)>0 OR LOCATE(#{q},u.nickname)>0 OR LOCATE(#{q},u.username)>0
+             OR LOCATE(#{q},d.material_name)>0)
+      </if>
+      <if test="from != null">AND d.created_at &gt;= #{from}</if>
+      <if test="until != null">AND d.created_at &lt; #{until}</if>
+    </where>
+  </sql>
+  <select id="entries" resultType="com.rescue.vo.DonationViews$Entry">
+    <include refid="entrySelect"/> <include refid="filters"/>
+    ORDER BY d.created_at DESC,d.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="count" resultType="long">
+    SELECT COUNT(*) FROM donation d JOIN sys_user u ON u.id=d.donor_id <include refid="filters"/>
+  </select>
+  <select id="queueCount" resultType="long">
+    SELECT COUNT(*) FROM donation WHERE status=#{status}
+    <if test="kind != null">AND kind=#{kind}</if>
+  </select>
+  <insert id="insert">
+    INSERT INTO donation(donation_no,donor_id,previous_id,kind,anonymous,contact,intent,remarks,declared_amount,material_name,
+      category_id,declared_quantity,unit_id,specification,production_date,expiry_date,handoff)
+    VALUES(#{no},#{owner},#{v.previousId},#{v.kind},#{v.anonymous},#{v.contact},#{v.intent},#{v.remarks},#{v.declaredAmount},
+      #{v.materialName},#{v.categoryId},#{v.declaredQuantity},#{v.unitId},#{v.specification},#{v.productionDate},#{v.expiryDate},#{v.handoff})
+  </insert>
+  <update id="review">
+    UPDATE donation SET status=#{status},reviewer_id=#{actor},review_note=#{note},reviewed_at=#{now} WHERE id=#{id}
+  </update>
+  <update id="move">UPDATE donation SET status=#{status},completed_at=#{completed} WHERE id=#{id}</update>
+  <update id="funds">
+    UPDATE donation SET status=3,actual_amount=#{v.amount},actual_at=#{v.receivedAt},completed_at=#{now},
+      handler_id=#{actor},confirmation_note=#{v.note} WHERE id=#{id}
+  </update>
+  <update id="goods">
+    UPDATE donation SET status=2,actual_material_id=#{v.materialId},actual_quantity=#{v.quantity},actual_specification=#{v.specification},
+      actual_production_date=#{v.productionDate},actual_expiry_date=#{v.expiryDate},storage_location=#{v.storageLocation},
+      actual_at=#{v.receivedAt},handler_id=#{actor},confirmation_note=#{v.note} WHERE id=#{id}
+  </update>
+  <update id="publish">
+    UPDATE donation SET published=#{published},public_name=#{name},public_purpose=#{purpose} WHERE id=#{id}
+  </update>
+  <insert id="addHistory">
+    INSERT INTO don_history(donation_id,actor_id,event_code,old_status,new_status,note,inbound_id)
+    VALUES(#{id},#{actor},#{event},#{old},#{status},#{note},#{inbound})
+  </insert>
+  <select id="history" resultType="com.rescue.vo.DonationViews$History">
+    SELECT id,event_code,old_status,new_status,note,inbound_id,created_at
+    FROM don_history WHERE donation_id=#{id} ORDER BY id
+  </select>
+  <insert id="addFile">
+    INSERT INTO don_attachment(donation_id,file_path,file_name,file_size)
+    VALUES(#{id},#{file.key},#{file.name},#{file.size})
+  </insert>
+  <select id="files" resultType="com.rescue.vo.DonationViews$File">
+    SELECT id,donation_id,file_name,file_size FROM don_attachment WHERE donation_id=#{id} ORDER BY id
+  </select>
+  <select id="file" resultType="com.rescue.vo.DonationViews$StoredFile">
+    SELECT donation_id,file_name,file_path FROM don_attachment WHERE id=#{id}
+  </select>
+  <sql id="publicFilter">
+    WHERE d.status=3 AND d.published=1
+    <if test="from != null">AND d.completed_at &gt;= #{from}</if>
+    <if test="until != null">AND d.completed_at &lt; #{until}</if>
+  </sql>
+  <select id="publications" resultType="com.rescue.vo.DonationViews$Publication">
+    SELECT d.donation_no,CASE WHEN d.anonymous=1 THEN '匿名' ELSE d.public_name END AS public_name,
+      d.kind,d.actual_amount,m.material_name,d.actual_quantity AS quantity,i.item_label AS unit,
+      d.completed_at,d.public_purpose AS purpose
+    FROM donation d LEFT JOIN inv_material m ON m.id=d.actual_material_id
+      LEFT JOIN sys_dict_item i ON i.id=m.unit_id
+    <include refid="publicFilter"/>
+    ORDER BY d.completed_at DESC,d.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <select id="publicationCount" resultType="long">
+    SELECT COUNT(*) FROM donation d <include refid="publicFilter"/>
+  </select>
+  <select id="inboundTasks" resultType="com.rescue.vo.DonationViews$InboundTask">
+    SELECT d.id,d.donation_no,m.material_name,d.actual_quantity AS quantity,i.item_label AS unit,
+           n.id AS inbound_id,n.status AS inbound_status
+    FROM donation d JOIN inv_material m ON m.id=d.actual_material_id
+      JOIN sys_dict_item i ON i.id=m.unit_id
+      LEFT JOIN inv_inbound n ON n.id=(SELECT MAX(j.id) FROM inv_inbound j WHERE j.donation_id=d.id)
+    WHERE d.status=2 ORDER BY d.actual_at DESC,d.id DESC LIMIT #{size} OFFSET #{offset}
+  </select>
+  <sql id="completedRange">
+    <if test="from != null">AND completed_at &gt;= #{from}</if>
+    <if test="until != null">AND completed_at &lt; #{until}</if>
+  </sql>
+  <select id="totals" resultType="com.rescue.vo.DonationViews$Totals">
+    SELECT COUNT(*) AS completed,COALESCE(SUM(actual_amount),0) AS funds,
+      COALESCE(SUM(kind=2),0) AS goods,
+      (SELECT COUNT(*) FROM donation WHERE status IN (0,1,2)
+        <if test="from != null">AND created_at &gt;= #{from}</if>
+        <if test="until != null">AND created_at &lt; #{until}</if>) AS pending
+    FROM donation WHERE status=3 <include refid="completedRange"/>
+  </select>
+  <select id="itemTotals" resultType="com.rescue.vo.DonationViews$ItemTotal">
+    SELECT m.id AS material_id,m.material_name,m.unit_id,i.item_label AS unit,SUM(d.actual_quantity) AS quantity
+    FROM donation d JOIN inv_material m ON m.id=d.actual_material_id JOIN sys_dict_item i ON i.id=m.unit_id
+    WHERE d.status=3 AND d.kind=2 <include refid="completedRange"/>
+    GROUP BY m.id,m.material_name,m.unit_id,i.item_label ORDER BY m.material_name,m.id
+  </select>
+</mapper>

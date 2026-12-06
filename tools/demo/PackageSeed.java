@@ -145,9 +145,10 @@ public final class PackageSeed {
         long expired=admin.get(INV+"/inbounds/"+aged+"?mine=false").get("batchId").asLong();
         issue(volunteer,food,"2",2,expired);
 
+        donations(publicUser,volunteer);
         var board=admin.get("/api/workbench/admin");
         for (String key:List.of("qualification","rescue","medical","initial","homeReview","agreement","followReview",
-                "inbound","outbound","disposal")) {
+                "inbound","outbound","disposal","donationReview","donationFunds","donationGoods","donationInbound")) {
             if (board.path(key).asLong()<1) throw new SeedError("演示待办缺失："+key);
         }
         var stock=admin.get(INV+"/materials/"+food);
@@ -165,6 +166,47 @@ public final class PackageSeed {
         guest.bytes("/api/public/animal-photos/"+photoId,200);
         admin.post("/api/admin/notices",201,data("noticeType","GENERAL","title","D8-A 演示环境校验","content",marker));
         System.out.println("演示场景、已发布公告、受控照片、库存与账号校验完成。");
+    }
+
+    private static void donations(Person donor,Person volunteer) throws Exception {
+        String mine="/api/me/donations", desk="/api/admin/donations";
+        var funds=data("kind",1,"anonymous",true,"declaredAmount","150.00","intent","合成动物诊疗支持",
+            "contact","00000000000","remarks","演示资金登记");
+        long done=id(donor.web.multipart(mine,201,funds,true));
+        admin.post(desk+"/"+done+"/review",200,approve("合成登记审核"));
+        admin.post(desk+"/"+done+"/funds",200,data("amount","125.50","receivedAt",YESTERDAY,"note","合成到账流水编号"));
+        admin.post(desk+"/"+done+"/publication",200,data("published",true,"purpose","救助动物诊疗"));
+        long waiting=id(donor.web.multipart(mine,201,funds,false));
+        admin.post(desk+"/"+waiting+"/review",200,approve("待人工核实到账"));
+        donor.web.multipart(mine,201,funds,false);
+        long rejected=id(donor.web.multipart(mine,201,funds,false));
+        admin.post(desk+"/"+rejected+"/review",200,data("approved",false,"reason","合成登记须补充资料"));
+        long withdrawn=id(donor.web.multipart(mine,201,funds,false));
+        donor.web.post(mine+"/"+withdrawn+"/withdraw",200,null);
+
+        long blankets=material("合成捐赠保暖毯","耗材","件",null);
+        long category=choice(admin.get(INV+"/dictionaries/MATERIAL_CATEGORY"),"耗材");
+        long unit=choice(admin.get(INV+"/dictionaries/MATERIAL_UNIT"),"件");
+        var goods=data("kind",2,"anonymous",false,"materialName","保暖毯","categoryId",category,"unitId",unit,
+            "declaredQuantity","5","specification","独立封装","handoff","站点交接","contact","00000000000");
+        var received=data("materialId",blankets,"quantity","4","specification","独立包装","storageLocation","演示交接区",
+            "receivedAt",YESTERDAY,"note","合成实际收货");
+        long goodsDone=id(donor.web.multipart(mine,201,goods,true));
+        admin.post(desk+"/"+goodsDone+"/review",200,approve("合成物资初审"));
+        admin.post(desk+"/"+goodsDone+"/goods",200,received);
+        long inbound=id(volunteer.web.post("/api/donation/inbound/"+goodsDone,201,null));
+        admin.post(INV+"/inbounds/"+inbound+"/review",200,approve("合成物资入库审核"));
+        admin.post(desk+"/"+goodsDone+"/publication",200,data("published",true,"publicName","合成公益支持者","purpose","站内保暖"));
+        long goodsReceived=id(donor.web.multipart(mine,201,goods,false));
+        admin.post(desk+"/"+goodsReceived+"/review",200,approve("待安排关联入库"));
+        admin.post(desk+"/"+goodsReceived+"/goods",200,received);
+        long goodsWaiting=id(donor.web.multipart(mine,201,goods,false));
+        admin.post(desk+"/"+goodsWaiting+"/review",200,approve("待实际收货确认"));
+        var stats=admin.get(desk+"/stats").get("totals");
+        if (stats.get("completed").asInt()!=2 || stats.get("funds").decimalValue().compareTo(new java.math.BigDecimal("125.50"))!=0) {
+            throw new SeedError("捐赠演示统计不一致");
+        }
+        if (new Browser().get("/api/public/donations").get("total").asInt()!=2) throw new SeedError("捐赠演示公示不一致");
     }
 
     private static long animal(Person submitter,long species,String label,int target) throws Exception {

@@ -44,7 +44,7 @@ class D3VolunteerIntegrationTest {
         origin = "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
         db = app.getBean(JdbcTemplate.class);
         assertEquals(TEST_SCHEMA,db.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals("3307",db.queryForObject("SELECT @@port",String.class));
+        assertEquals(Integer.toString(D2IntegrationTest.TEST_PORT),db.queryForObject("SELECT @@port",String.class));
         assertEquals(0L,count("SELECT COUNT(*) FROM vol_qualification_revocation WHERE id=0"));
         reviewer = member("reviewer",false);
         db.update("INSERT INTO sys_user_role(user_id,role_id) SELECT ?,id FROM sys_role WHERE role_code='ADMIN'",reviewer.id());

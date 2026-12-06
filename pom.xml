@@ -11,7 +11,7 @@
     </parent>
     <groupId>com.rescue</groupId>
     <artifactId>animal-rescue-system</artifactId>
-    <version>1.0.0-D7</version>
+    <version>1.2.0</version>
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

@@ -48,7 +48,7 @@ class D5AdoptionIntegrationTest {
         base="http://127.0.0.1:"+((ServletWebServerApplicationContext)context).getWebServer().getPort();
         sql=context.getBean(JdbcTemplate.class);
         assertEquals(SCHEMA,sql.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals("3307",sql.queryForObject("SELECT @@port",String.class));
+        assertEquals(Integer.toString(D2IntegrationTest.TEST_PORT),sql.queryForObject("SELECT @@port",String.class));
         species=scalar("SELECT i.id FROM sys_dict_item i JOIN sys_dict_type t ON t.id=i.dict_type_id WHERE t.dict_code='ANIMAL_SPECIES' AND i.item_code='CAT'");
         admin=member("ADMIN",true);
         independent=member("ADMIN",false);

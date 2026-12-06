@@ -16,6 +16,12 @@ const workbenchGroups = {
       ["followReview","回访待审","/adoption-admin.html?tab=follows&queue=review"],
       ["followReassign","回访待重派","/adoption-admin.html?tab=follows&queue=reassign"]
     ]],
+    ["捐赠管理",[
+      ["donationReview","待审核捐赠","/donation-admin.html?tab=review"],
+      ["donationFunds","待到账确认","/donation-admin.html?tab=funds"],
+      ["donationGoods","待物资接收","/donation-admin.html?tab=goods"],
+      ["donationInbound","待关联入库处理","/donation-staff.html"]
+    ]],
     ["物资库存",[
       ["inbound","入库待审","/inventory.html?tab=inbound-review"],
       ["outbound","正常出库待审","/inventory.html?tab=outbound-review&type=1"],
@@ -78,7 +84,8 @@ function volunteerQuickLinks(session,host) {
     ["animal:medical:submit","提交医疗记录","/animal-work.html?tab=medical-form"],
     ["inventory:inbound:apply","入库申请","/inventory.html?tab=my-inbound"],
     ["inventory:outbound:apply","出库申请","/inventory.html?tab=my-outbound"],
-    ["inventory:outbound:apply","过期物资处置","/inventory.html?tab=batches&expired=true"]
+    ["inventory:outbound:apply","过期物资处置","/inventory.html?tab=batches&expired=true"],
+    ["donation:inbound:create","捐赠物资入库交接","/donation-staff.html"]
   ];
   for (const [permission,label,path] of links) if (session.permissions.includes(permission)) {
     host.append(link(label,path,"button secondary small"));

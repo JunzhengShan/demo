@@ -24,6 +24,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class D2IntegrationTest {
+    static final int TEST_PORT=Integer.parseInt(System.getenv().getOrDefault("AR_TEST_PORT","3307"));
     private static final JsonMapper JSON = new JsonMapper();
     private static final String PASSWORD = "test-" + UUID.randomUUID();
     private static final String RUN = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -42,7 +43,7 @@ class D2IntegrationTest {
         origin = "http://127.0.0.1:" + ((ServletWebServerApplicationContext) app).getWebServer().getPort();
         db = app.getBean(JdbcTemplate.class);
         assertEquals("animal_rescue_system_d2_test_20261201",db.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals("3307",db.queryForObject("SELECT @@port",String.class));
+        assertEquals(Integer.toString(TEST_PORT),db.queryForObject("SELECT @@port",String.class));
         adminUser = user("admin");
         adminId = register(new Browser(),adminUser);
         rawGrant(adminId,"ADMIN");

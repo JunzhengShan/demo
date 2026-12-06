@@ -50,10 +50,13 @@ public class SecurityConfig {
             .addFilterBefore(new SessionFilter(mapper), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(r -> r
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/login.html", "/register.html",
-                        "/notices.html", "/notice.html", "/animals.html", "/animal.html", "/assets/**", "/favicon.ico", "/error",
+                        "/notices.html", "/notice.html", "/animals.html", "/animal.html", "/donation.html", "/donation-public.html", "/assets/**", "/favicon.ico", "/error",
                         "/api/auth/csrf", "/api/auth/session", "/api/public/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
                 .requestMatchers("/admin.html", "/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/donation-admin.html").hasRole("ADMIN")
+                .requestMatchers("/donation-staff.html","/api/donation/inbound/**").hasAnyRole("ADMIN","VOLUNTEER")
+                .requestMatchers("/my-donations.html").authenticated()
                 .requestMatchers("/adoption-admin.html").hasRole("ADMIN")
                 .requestMatchers("/adoption-tasks.html","/api/adoption/tasks/**").hasAnyRole("ADMIN","VOLUNTEER")
                 .requestMatchers("/inventory.html","/api/inventory/**").hasAnyRole("ADMIN","VOLUNTEER")

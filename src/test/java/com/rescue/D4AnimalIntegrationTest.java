@@ -51,7 +51,7 @@ class D4AnimalIntegrationTest {
         url="http://127.0.0.1:"+((ServletWebServerApplicationContext)context).getWebServer().getPort();
         db=context.getBean(JdbcTemplate.class);
         assertEquals(SCHEMA,db.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals("3307",db.queryForObject("SELECT @@port",String.class));
+        assertEquals(Integer.toString(D2IntegrationTest.TEST_PORT),db.queryForObject("SELECT @@port",String.class));
         species=dictionary("ANIMAL_SPECIES","CAT");
         breed=dictionary("ANIMAL_BREED","MIXED");
         vaccine=dictionary("VACCINE_TYPE","RABIES");

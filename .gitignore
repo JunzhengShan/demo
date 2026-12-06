@@ -79,3 +79,11 @@ Thumbs.db
 *.7z
 *.rar
 __pycache__/
+
+# D10 本机验证过程与派生成果
+/PROGRESS.json
+/PROGRESS.md
+/ERROR_LOG.md
+/docs/evidence/d10/*
+!/docs/evidence/d10/D10组员验证报告.md
+!/docs/evidence/d10/junit-summary.json

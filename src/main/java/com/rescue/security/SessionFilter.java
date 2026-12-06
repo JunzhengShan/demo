@@ -33,6 +33,9 @@ public class SessionFilter extends OncePerRequestFilter {
                 && !request.getServletPath().equals("/adoption-tasks.html")
                 && !request.getServletPath().equals("/adoption-admin.html")
                 && !request.getServletPath().equals("/inventory.html")
+                && !request.getServletPath().equals("/my-donations.html")
+                && !request.getServletPath().equals("/donation-admin.html")
+                && !request.getServletPath().equals("/donation-staff.html")
                 && !request.getServletPath().equals("/profile.html")
                 && !request.getServletPath().equals("/identity.html");
     }

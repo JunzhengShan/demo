@@ -2,6 +2,7 @@ package com.rescue.service;
 
 import com.rescue.mapper.AdoptionMapper;
 import com.rescue.mapper.AnimalMapper;
+import com.rescue.mapper.DonationMapper;
 import com.rescue.mapper.InventoryMapper;
 import com.rescue.mapper.VolunteerMapper;
 import com.rescue.security.Principal;
@@ -18,14 +19,16 @@ public class WorkbenchService {
     private final AnimalMapper animals;
     private final AdoptionMapper adoption;
     private final InventoryMapper stock;
+    private final DonationMapper donations;
     private final Eligibility eligibility;
 
     public WorkbenchService(VolunteerMapper qualifications,AnimalMapper animals,AdoptionMapper adoption,
-                            InventoryMapper stock,Eligibility eligibility) {
+                            InventoryMapper stock,Eligibility eligibility,DonationMapper donations) {
         this.qualifications=qualifications;
         this.animals=animals;
         this.adoption=adoption;
         this.stock=stock;
+        this.donations=donations;
         this.eligibility=eligibility;
     }
 
@@ -46,6 +49,12 @@ public class WorkbenchService {
         add(result,actor,"inbound","inventory:inbound:review",()->stock.inboundCount(null,0,null,null,null,null));
         add(result,actor,"outbound","inventory:outbound:review",()->stock.outboundCount(null,0,null,null,null,null,1));
         add(result,actor,"disposal","inventory:outbound:review",()->stock.outboundCount(null,0,null,null,null,null,2));
+        if (actor.permissions().contains(DonationService.ADMIN)) {
+            add(result,actor,"donationReview",DonationService.REVIEW,()->donations.queueCount(null,DonationService.PENDING));
+            add(result,actor,"donationFunds",DonationService.CONFIRM,()->donations.queueCount(DonationService.FUNDS,DonationService.ACCEPTED));
+            add(result,actor,"donationGoods",DonationService.CONFIRM,()->donations.queueCount(DonationService.GOODS,DonationService.ACCEPTED));
+            add(result,actor,"donationInbound",DonationService.LINK,()->donations.queueCount(DonationService.GOODS,DonationService.RECEIVED));
+        }
         return result;
     }
 

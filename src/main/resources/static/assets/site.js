@@ -95,7 +95,7 @@ async function navigation() {
   const nav = find("#site-nav");
   const animals = link("待领养动物","/animals.html");
   if (page === "animals" || page === "animal") animals.setAttribute("aria-current","page");
-  nav.append(animals);
+  nav.append(animals,link("爱心捐赠","/donation.html"));
   if (page === "index" || page === "notices" || page === "notice") {
     nav.children[page === "index" ? 0 : 1].setAttribute("aria-current", "page");
   }
@@ -116,6 +116,9 @@ async function navigation() {
   if (session.permissions.some(permission => permission.startsWith("animal:"))) {
     work.append(link("动物档案工作台","/animal-work.html"));
   }
+  if (session.permissions.includes("donation:own:read")) mine.append(link("我的捐赠","/my-donations.html"));
+  if (session.permissions.includes("donation:admin:read") && session.roles.includes("ADMIN")) work.append(link("捐赠管理","/donation-admin.html"));
+  if (session.permissions.includes("donation:inbound:create") && session.permissions.includes("inventory:inbound:apply")) work.append(link("捐赠物资入库交接","/donation-staff.html"));
   if (session.permissions.includes("adoption:own:read")) mine.append(link("我的领养","/adoption.html"));
   if (session.permissions.some(permission=>["adoption:home-visit:execute","adoption:followup:execute"].includes(permission))) {
     work.append(link("家访与回访","/adoption-tasks.html"));
@@ -188,6 +191,9 @@ async function publicPages(session) {
   });
   if (page === "profile") {
     const account = await api("/api/me");
+    if (session.permissions.includes("donation:own:read")) {
+      find("#my-donation-shortcut").append(link("我的捐赠", "/my-donations.html","button secondary"));
+    }
     const form = find("#profile");
     find("#session-label").textContent = account.username + " · " + session.roles.join(" / ");
     for (const name of ["nickname", "phone", "email"]) form.elements[name].value = account[name] ?? "";
@@ -497,6 +503,7 @@ async function administrator(session) {
   });
   addGroup("",sectionsIn(["home"]));
   const modules=[
+    ["donation:admin:read","捐赠管理","/donation-admin.html"],
     ["animal:internal:read","动物档案与审核","/animal-work.html"],
     ["adoption:case:read","领养与家访回访","/adoption-admin.html"],
     ["inventory:read","物资与库存","/inventory.html"]
@@ -749,7 +756,8 @@ async function administrator(session) {
 }
 
 (async () => {
-  if (["animals","animal","animal-work","adoption","adoption-admin","adoption-tasks","inventory"].includes(page)) return;
+  if (["animals","animal","animal-work","adoption","adoption-admin","adoption-tasks","inventory","donation","my-donations",
+       "donation-public","donation-staff","donation-admin"].includes(page)) return;
   try {
     const session = await navigation();
     if (page === "admin") await administrator(session);

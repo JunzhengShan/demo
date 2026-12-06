@@ -46,7 +46,7 @@ class D6InventoryIntegrationTest {
         base="http://127.0.0.1:"+((ServletWebServerApplicationContext)context).getWebServer().getPort();
         sql=context.getBean(JdbcTemplate.class);
         assertEquals(SCHEMA,sql.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals(3307,scalar("SELECT @@port"));
+        assertEquals(D2IntegrationTest.TEST_PORT,scalar("SELECT @@port"));
         assertEquals("+08:00",sql.queryForObject("SELECT @@session.time_zone",String.class));
         category=dict("MATERIAL_CATEGORY","FOOD");
         unit=dict("MATERIAL_UNIT","PIECE");

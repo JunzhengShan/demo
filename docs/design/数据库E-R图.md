@@ -338,3 +338,22 @@ erDiagram
 | `inv_batch_allocation` | `inv_stock_log` | `outbound_id`、`batch_id` | `outbound_id`、`batch_id` |
 | `sys_user` | `inv_stock_log` | `operator_id` | `id` |
 
+
+## V1.2 捐赠扩展
+
+系统原有 34 张表见上面的 D6 全图。V007 追加以下业务关系，D10 验证库共 37 张表、105 条外键及 98 条启用 CHECK。
+
+```mermaid
+erDiagram
+    sys_user ||--o{ donation : "登记、审核、线下经办"
+    sys_dict_item o|--o{ donation : "申报物资分类与单位"
+    inv_material o|--o{ donation : "实际接收档案"
+    donation o|--o| donation : "驳回后重提"
+    donation ||--o{ don_history : "状态及业务事件"
+    sys_user ||--o{ don_history : "操作者"
+    donation ||--o{ don_attachment : "受控凭证"
+    donation o|--o{ inv_inbound : "保留驳回历史，最多一条待审或生效"
+    inv_inbound o|--o{ don_history : "关联入库事件"
+    inv_inbound ||--o| inv_batch : "审核生成"
+    inv_batch ||--o{ inv_stock_log : "库存流水"
+```

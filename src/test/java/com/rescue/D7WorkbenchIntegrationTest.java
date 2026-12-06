@@ -28,7 +28,7 @@ class D7WorkbenchIntegrationTest {
         base="http://127.0.0.1:"+((ServletWebServerApplicationContext)context).getWebServer().getPort();
         sql=context.getBean(JdbcTemplate.class);
         assertEquals(SCHEMA,sql.queryForObject("SELECT DATABASE()",String.class));
-        assertEquals(3307,scalar("SELECT @@port"));
+        assertEquals(D2IntegrationTest.TEST_PORT,scalar("SELECT @@port"));
         manager=member("ADMIN");
         owner=member(null);
         visitor=member(null);
@@ -69,7 +69,11 @@ class D7WorkbenchIntegrationTest {
             Map.entry("followReassign","/api/admin/adoption/followups?queue=reassign"),
             Map.entry("inbound","/api/inventory/inbounds?mine=false&status=0"),
             Map.entry("outbound","/api/inventory/outbounds?mine=false&status=0&type=1"),
-            Map.entry("disposal","/api/inventory/outbounds?mine=false&status=0&type=2")
+            Map.entry("disposal","/api/inventory/outbounds?mine=false&status=0&type=2"),
+            Map.entry("donationReview","/api/admin/donations?status=0"),
+            Map.entry("donationFunds","/api/admin/donations?kind=1&status=1"),
+            Map.entry("donationGoods","/api/admin/donations?kind=2&status=1"),
+            Map.entry("donationInbound","/api/donation/inbound")
         );
         var board=manager.browser.get("/api/workbench/admin").expect(200);
         assertEquals(destinations.size(),board.size());

@@ -18,7 +18,11 @@ STEMS=('01_schema.sql','02_initial_data.sql')
 
 def scripts():
     sql=ROOT/'sql'
-    return [*(sql/name for name in STEMS),*sorted((sql/'migrations').glob('V*.sql'))]
+    migrations=sorted((sql/'migrations').glob('V*.sql'))
+    expected=[f'V{version:03}' for version in range(2,8)]
+    if [path.name.split('__',1)[0] for path in migrations]!=expected:
+        raise RuntimeError('Expected exactly migrations V002 through V007.')
+    return [*(sql/name for name in STEMS),*migrations]
 
 
 def statements(path):
@@ -116,7 +120,8 @@ def test_sql():
     files.extend(entry['sql'].replace('`animal_rescue_system`',f'`{schema}`')+';' for entry in plan())
     files.extend((f'CREATE USER {user} IDENTIFIED BY RANDOM PASSWORD;',
                   f'GRANT SELECT, INSERT, UPDATE, DELETE ON `{schema}`.* TO {user};'))
-    files.append((ROOT/'tools/demo/integration-triggers.sql').read_text(encoding='utf-8').strip())
+    for fixture in ('integration-triggers.sql','donation-test-trigger.sql'):
+        files.append((ROOT/'tools/demo'/fixture).read_text(encoding='utf-8').strip())
     path.write_text('\n\n'.join(files)+'\n',encoding='utf-8')
     print('Generated '+str(path))
 

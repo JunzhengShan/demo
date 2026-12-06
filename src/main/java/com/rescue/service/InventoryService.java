@@ -7,6 +7,7 @@ import com.rescue.common.Page;
 import com.rescue.common.Problem;
 import com.rescue.dto.InventoryRequests;
 import com.rescue.entity.InventoryRows.MaterialLock;
+import com.rescue.mapper.DonationMapper;
 import com.rescue.mapper.InventoryMapper;
 import com.rescue.mapper.SystemMapper;
 import com.rescue.security.Principal;
@@ -48,12 +49,14 @@ public class InventoryService {
     private final InventoryMapper db;
     private final SystemMapper users;
     private final AuditService audit;
+    private final DonationMapper donations;
     private final Clock clock;
 
-    public InventoryService(InventoryMapper db,SystemMapper users,AuditService audit,Clock inventoryClock) {
+    public InventoryService(InventoryMapper db,SystemMapper users,AuditService audit,Clock inventoryClock,DonationMapper donations) {
         this.db=db;
         this.users=users;
         this.audit=audit;
+        this.donations=donations;
         this.clock=inventoryClock;
     }
 
@@ -98,7 +101,7 @@ public class InventoryService {
         authorize(lockAccounts(actor.id()),actor.id(),MATERIAL,true);
         var before=lockMaterial(id);
         var value=validMaterial(request);
-        if (before.unitId()!=value.unitId() && db.hasHistory(id)) throw Problem.conflict("已有单据的物资不可更换计量单位");
+        if (before.unitId()!=value.unitId() && (db.hasHistory(id) || donations.hasReceipt(id))) throw Problem.conflict("已有单据的物资不可更换计量单位");
         one(db.updateMaterial(id,value));
         event(actor.id(),"UPDATE_MATERIAL","INV_MATERIAL",id);
     }
@@ -119,16 +122,36 @@ public class InventoryService {
     }
 
     public long submitInbound(Principal actor,InventoryRequests.Inbound request) {
-        authorize(lockAccounts(actor.id()),actor.id(),IN_APPLY,false);
+        return submitInbound(actor,request,null);
+    }
+
+    long submitDonationInbound(Principal actor,InventoryRequests.Inbound request,long donation) {
+        return submitInbound(actor,request,donation);
+    }
+
+    private long submitInbound(Principal actor,InventoryRequests.Inbound request,Long donation) {
+        var accounts=lockAccounts(actor.id());
+        authorize(accounts,actor.id(),IN_APPLY,false);
+        if (donation!=null) {
+            authorize(accounts,actor.id(),DonationService.LINK,false);
+            if (!accounts.get(actor.id()).admin() && !users.hasVolunteerProfile(actor.id())) {
+                throw Problem.forbidden("志愿资格无效");
+            }
+        }
         var material=lockMaterial(request.materialId());
         requireEnabled(material);
         var data=validInbound(request,material,LocalDate.now(clock));
         if (data.previousId()!=null) {
             var old=rawInbound(data.previousId());
+            if (!Objects.equals(donation,db.linkedDonation(old.id()))) {
+                if (old.applicantId()!=actor.id()) throw Problem.missing("原申请不存在");
+                throw Problem.conflict("关联入库单须通过捐赠交接页面重提");
+            }
             retry(actor.id(),old.applicantId(),material.id(),old.materialId(),old.status(),db.inboundRetried(old.id()));
         }
         try {
             one(db.addInbound(number("IN"),actor.id(),data));
+            if (donation!=null) one(db.linkDonation(users.lastId(),donation));
         } catch (DuplicateKeyException conflict) {
             throw Problem.conflict("入库申请编号或重提关联冲突");
         }
@@ -165,6 +188,10 @@ public class InventoryService {
     public Long reviewInbound(Principal actor,long id,InventoryRequests.Review request) {
         read(actor,IN_REVIEW,true);
         var initial=rawInbound(id);
+        Long donation=db.linkedDonation(id);
+        if (donation!=null) {
+            require(donations.lock(donation),"关联捐赠不存在");
+        }
         var locked=lockAccounts(actor.id(),initial.applicantId());
         authorize(locked,actor.id(),IN_REVIEW,true);
         var material=lockMaterial(initial.materialId());
@@ -174,6 +201,12 @@ public class InventoryService {
         boolean approved=request.approved();
         String reason=ReviewPolicy.reason(approved,request.reason());
         LocalDateTime now=LocalDateTime.now(clock);
+        if (donation!=null && donations.entry(donation).status()!=DonationService.RECEIVED) {
+            throw Problem.conflict("关联捐赠不在待正式入库状态");
+        }
+        if (donation!=null && approved && !locked.get(item.applicantId()).admin() && !users.hasVolunteerProfile(item.applicantId())) {
+            throw Problem.conflict("原申请人志愿资格无效，请驳回单据");
+        }
         Long batch=null;
         if (approved) {
             requireEnabled(material);
@@ -187,6 +220,13 @@ public class InventoryService {
         }
         one(db.reviewInbound(id,actor.id(),approved ? 1 : 2,reason,now));
         event(actor.id(),approved ? "APPROVE_INBOUND" : "REJECT_INBOUND","INV_INBOUND",id);
+        if (donation!=null) {
+            int next=approved ? DonationService.COMPLETE : DonationService.RECEIVED;
+            if (approved) one(donations.move(donation,next,now));
+            String operation=approved ? "INBOUND_COMPLETE" : "INBOUND_REJECT";
+            one(donations.addHistory(donation,actor.id(),operation,DonationService.RECEIVED,next,reason,id));
+            audit.success(actor.id(),"DONATION",operation,"DONATION",donation);
+        }
         return batch;
     }
 

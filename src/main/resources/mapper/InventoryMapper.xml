@@ -227,5 +227,8 @@
            SELECT 1 FROM inv_stock_log g WHERE g.outbound_id=o.id AND g.batch_id=x.batch_id AND g.change_quantity=-x.quantity))
       )) AS approved_outbound_mismatches
   </select>
+  <select id="linkedDonation" resultType="long">SELECT donation_id FROM inv_inbound WHERE id=#{id}</select>
+  <select id="latestDonationInbound" resultType="long">SELECT MAX(id) FROM inv_inbound WHERE donation_id=#{donationId}</select>
+  <update id="linkDonation">UPDATE inv_inbound SET donation_id=#{donation} WHERE id=#{id} AND donation_id IS NULL</update>
 </mapper>
 

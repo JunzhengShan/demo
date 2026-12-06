@@ -20,7 +20,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 @Component
 public class ControlledFiles {
-    public enum Area { PHOTO, MEDICAL, ADOPTION }
+    public enum Area { PHOTO, MEDICAL, ADOPTION, DONATION }
     public record Stored(String key,String name,String contentType,long size) {}
     public record Download(byte[] bytes,String name,String contentType) {}
     private static final long MAX_BYTES = 5 * 1024 * 1024;

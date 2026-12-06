@@ -37,6 +37,9 @@ public interface InventoryMapper {
     Inbound inbound(long id);
     Outbound outbound(long id);
     Integer lockInbound(long id);
+    Long linkedDonation(long id);
+    Long latestDonationInbound(long donationId);
+    int linkDonation(@Param("id") long id,@Param("donation") long donationId);
     Integer lockOutbound(long id);
     boolean inboundRetried(long id);
     boolean outboundRetried(long id);
