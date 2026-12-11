@@ -18,6 +18,8 @@ public interface VolunteerMapper {
                @Param("comment") String comment);
     int addProfile(@Param("user") long user, @Param("application") long application, @Param("number") String number);
     int reactivate(@Param("id") long id, @Param("application") long application);
+    int cancelServiceBookings(@org.apache.ibatis.annotations.Param("user") long user,
+        @org.apache.ibatis.annotations.Param("now") java.time.LocalDateTime now);
     int revoke(@Param("id") long id, @Param("reason") String reason);
     int recordRevocation(@Param("id") long id, @Param("actor") long actor);
 
@@ -34,4 +36,3 @@ public interface VolunteerMapper {
     List<VolunteerViews.Revocation> revocations(@Param("userId") long userId, @Param("offset") int offset, @Param("size") int size);
     long revocationCount(long userId);
 }
-

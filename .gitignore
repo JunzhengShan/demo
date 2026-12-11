@@ -20,6 +20,8 @@ target/
 application-local.*
 application-secrets.*
 application-*.local.*
+*.local
+*.local.json
 *.local.properties
 *.local.yml
 *.local.yaml

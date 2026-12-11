@@ -53,7 +53,8 @@ public class SecurityConfig {
                         "/notices.html", "/notice.html", "/animals.html", "/animal.html", "/donation.html", "/donation-public.html", "/assets/**", "/favicon.ico", "/error",
                         "/api/auth/csrf", "/api/auth/session", "/api/public/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                .requestMatchers("/admin.html", "/api/admin/**").hasRole("ADMIN")
+                .requestMatchers("/backups.html").hasAuthority("system:backup:manage")
+                .requestMatchers("/admin.html", "/service-admin.html", "/stock-admin.html", "/reminders.html", "/operations.html", "/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/donation-admin.html").hasRole("ADMIN")
                 .requestMatchers("/donation-staff.html","/api/donation/inbound/**").hasAnyRole("ADMIN","VOLUNTEER")
                 .requestMatchers("/my-donations.html").authenticated()
@@ -62,7 +63,7 @@ public class SecurityConfig {
                 .requestMatchers("/inventory.html","/api/inventory/**").hasAnyRole("ADMIN","VOLUNTEER")
                 .requestMatchers("/api/workbench/admin").hasRole("ADMIN")
                 .requestMatchers("/api/workbench/volunteer").hasRole("VOLUNTEER")
-                .requestMatchers("/volunteer.html", "/api/volunteer/**").hasRole("VOLUNTEER")
+                .requestMatchers("/volunteer.html", "/service.html", "/api/volunteer/**").hasRole("VOLUNTEER")
                 .requestMatchers("/animal-work.html", "/api/staff/animals/**").hasAnyRole("ADMIN","VOLUNTEER")
                 .requestMatchers("/volunteer-application.html").hasAnyAuthority("volunteer:apply","ROLE_VOLUNTEER")
                 .requestMatchers("/profile.html", "/identity.html", "/adoption.html", "/api/me/**", "/api/auth/logout").authenticated()
@@ -77,4 +78,3 @@ public class SecurityConfig {
         response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"" + message + "\",\"data\":null}");
     }
 }
-

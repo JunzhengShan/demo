@@ -38,14 +38,14 @@ public final class PackageSeed {
             if (!marker.matches("[0-9a-f]{32}")) throw new IllegalArgumentException();
             password=System.getenv("D8_DEMO_PASSWORD");
             photo=Files.readAllBytes(Path.of(args[2]));
-            seed(marker);
+            seed(marker,args[3],args[4],args[5]);
         } catch (Exception failure) {
             System.err.println(failure instanceof SeedError ? failure.getMessage() : "合成演示初始化失败，未切换当前演示库。");
             System.exit(1);
         }
     }
 
-    private static void seed(String marker) throws Exception {
+    private static void seed(String marker,String port,String schema,String account) throws Exception {
         admin=new Browser();
         admin.login("demo_admin");
         var people=new LinkedHashMap<String,Person>();
@@ -77,6 +77,9 @@ public final class PackageSeed {
                 person.web.login(person.name);
             }
         }
+
+        long reviewer=id(admin.post("/api/admin/users",201,data("username","demo_reviewer","password",password,"nickname","合成 · 独立审核员")));
+        admin.post("/api/admin/users/"+reviewer+"/roles",200,data("roleCode","ADMIN"));
 
         long notice=id(admin.post("/api/admin/notices",201,data("noticeType","GENERAL","title","测试版开放日公告",
              "content","这是一条合成公告。请使用测试账号练习浏览、领养、志愿服务和物资管理。")));
@@ -146,6 +149,24 @@ public final class PackageSeed {
         issue(volunteer,food,"2",2,expired);
 
         donations(publicUser,volunteer);
+        long vaccine=id(volunteer.web.multipart(ANI+"/medical",201,data("animalId",heal,"medicalType","VACCINE",
+            "medicalTime",YESTERDAY,"medicalTitle","合成疫苗接种","medicalDescription","合成例行接种记录",
+            "nextDueDate",TODAY.plusDays(5).toString()),false));
+        admin.post(ANI+"/medical/"+vaccine+"/review",200,approve("合成接种审核"));
+        String service="/api/admin/service/tasks";
+        admin.post(service,200,data("title","周末猫舍例行养护","roleName","日常养护","startsAt",TODAY.plusDays(2)+"T09:00",
+            "endsAt",TODAY.plusDays(2)+"T11:00","capacity",4,"content","清洁猫舍并检查饮水","location","合成救助站猫舍"));
+        long task=id(admin.get(service).get(0));
+        admin.post(service+"/"+task+"/state?publish=true",200,null);
+        volunteer.web.post("/api/volunteer/service/tasks/"+task+"/booking",200,null);
+        historyFixture(port,schema,account,volunteer.id,reviewer);
+        long stocktake=id(admin.post("/api/admin/stock/counts?material="+supplies,200,null));
+        var snapshot=admin.get("/api/admin/stock/counts/"+stocktake);
+        for (var batch:snapshot.path("lines")) {
+            admin.put("/api/admin/stock/counts/"+stocktake+"/batches/"+batch.path("batch_id").asLong(),
+                data("quantity",batch.path("book_quantity").asDouble()+1));
+        }
+        admin.post("/api/admin/stock/counts/"+stocktake+"/submit",200,null);
         var board=admin.get("/api/workbench/admin");
         for (String key:List.of("qualification","rescue","medical","initial","homeReview","agreement","followReview",
                 "inbound","outbound","disposal","donationReview","donationFunds","donationGoods","donationInbound")) {
@@ -166,6 +187,34 @@ public final class PackageSeed {
         guest.bytes("/api/public/animal-photos/"+photoId,200);
         admin.post("/api/admin/notices",201,data("noticeType","GENERAL","title","D8-A 演示环境校验","content",marker));
         System.out.println("演示场景、已发布公告、受控照片、库存与账号校验完成。");
+    }
+
+    private static void historyFixture(String port,String schema,String account,long volunteer,long operator) throws Exception {
+        if (!schema.matches("animal_rescue_demo_[0-9a-f]{12}") || !account.equals("ar_demo_"+schema.substring(19)))
+            throw new SeedError("历史样例要求独立合成演示库");
+        String jdbc="jdbc:mysql://127.0.0.1:"+Integer.parseInt(port)+"/"+schema
+            +"?sslMode=PREFERRED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00";
+        try (var db=java.sql.DriverManager.getConnection(jdbc,account,System.getenv("D8_RUNTIME_SECRET"))) {
+            db.setAutoCommit(false);
+            var day=TODAY.minusDays(1);
+            try (var task=db.prepareStatement("""
+                INSERT INTO vol_service_task(title,role_name,starts_at,ends_at,capacity,content,location,status,created_by)
+                VALUES ('合成 · 动物照护训练','日常养护',?,?,3,'喂食及清洁','合成救助站','PUBLISHED',?)
+                """,java.sql.Statement.RETURN_GENERATED_KEYS)) {
+                task.setObject(1,day.atTime(9,0)); task.setObject(2,day.atTime(11,0)); task.setLong(3,operator);
+                task.executeUpdate();
+                try (var keys=task.getGeneratedKeys(); var booking=db.prepareStatement("""
+                    INSERT INTO vol_service_booking(task_id,user_id,checked_in_at,checked_out_at,minutes,evaluation,evaluated_by,evaluated_at)
+                    VALUES (?,?,?,?,105,'按要求完成照护和清洁',?,?)
+                    """)) {
+                    if (!keys.next()) throw new SeedError("志愿服务历史样例写入失败");
+                    booking.setLong(1,keys.getLong(1)); booking.setLong(2,volunteer);
+                    booking.setObject(3,day.atTime(9,5)); booking.setObject(4,day.atTime(10,50));
+                    booking.setLong(5,operator); booking.setObject(6,day.atTime(11,5)); booking.executeUpdate();
+                }
+            }
+            db.commit();
+        }
     }
 
     private static void donations(Person donor,Person volunteer) throws Exception {
@@ -329,4 +378,3 @@ public final class PackageSeed {
         }
     }
 }
-

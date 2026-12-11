@@ -70,13 +70,13 @@ public final class PackageDatabase {
                 while (rows.next()) {
                     String table=rows.getString(1);
                     boolean append=java.util.Set.of("sys_operation_log","inv_stock_log","ani_status_log","adp_review","adp_task_history",
-                        "vol_qualification_revocation","don_history","don_attachment").contains(table);
+                        "vol_qualification_revocation","don_history","don_attachment","vol_service_correction","vol_service_certificate").contains(table);
                     String privileges=append ? "SELECT,INSERT" : "SELECT,INSERT,UPDATE";
                     if (table.equals("sys_user_role") || table.equals("sys_role_permission")) privileges+=",DELETE";
                     execute(db,"GRANT "+privileges+" ON "+database+".`"+table+"` TO "+principal);
                 }
             }
-            System.out.println("已应用基础表和 V002–V007，创建项目演示账号。");
+            System.out.println("已应用基础表和 V002–V012，创建项目演示账号。");
         }
     }
 
@@ -113,10 +113,10 @@ public final class PackageDatabase {
     }
 
     private static void schema(Connection db) throws SQLException {
-        if (!"37".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB'")) ||
-            !"105".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()")) ||
-            !"98".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'"))) {
-            throw new IllegalArgumentException("演示库实际结构与 V007 不一致");
+        if (!"44".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND ENGINE='InnoDB'")) ||
+            !"119".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE()")) ||
+            !"111".equals(count(db,"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK' AND ENFORCED='YES'"))) {
+            throw new IllegalArgumentException("演示库实际结构与 V012 不一致");
         }
     }
 
@@ -137,4 +137,3 @@ public final class PackageDatabase {
         try (Statement statement=db.createStatement()) { statement.execute(sql); }
     }
 }
-

@@ -19,9 +19,9 @@ STEMS=('01_schema.sql','02_initial_data.sql')
 def scripts():
     sql=ROOT/'sql'
     migrations=sorted((sql/'migrations').glob('V*.sql'))
-    expected=[f'V{version:03}' for version in range(2,8)]
+    expected=[f'V{version:03}' for version in range(2,13)]
     if [path.name.split('__',1)[0] for path in migrations]!=expected:
-        raise RuntimeError('Expected exactly migrations V002 through V007.')
+        raise RuntimeError('Expected exactly migrations V002 through V012.')
     return [*(sql/name for name in STEMS),*migrations]
 
 
@@ -105,6 +105,7 @@ def demo(how,java_home,maven):
         (target/'schema-plan.json').write_text(json.dumps(plan(),ensure_ascii=False)+'\n',encoding='utf-8')
         (app/'launch.ps1').write_text((original/'launch.ps1').read_text(encoding='utf-8-sig'),encoding='utf-8-sig')
         shutil.copyfile(built[0],app/'animal-rescue-system.jar')
+        shutil.copyfile(original/'ReadBackupConfig.java',target/'ReadBackupConfig.java')
         shutil.copyfile(ROOT/'config/demo-defaults.json',app/'config/defaults.json')
         shutil.copyfile(ROOT/'src/main/resources/static/assets/rescue-hero.png',target/'animal-demo.png')
     print('Prepared '+str(app/'launch.ps1'))
@@ -120,7 +121,7 @@ def test_sql():
     files.extend(entry['sql'].replace('`animal_rescue_system`',f'`{schema}`')+';' for entry in plan())
     files.extend((f'CREATE USER {user} IDENTIFIED BY RANDOM PASSWORD;',
                   f'GRANT SELECT, INSERT, UPDATE, DELETE ON `{schema}`.* TO {user};'))
-    for fixture in ('integration-triggers.sql','donation-test-trigger.sql'):
+    for fixture in ('integration-triggers.sql','donation-test-trigger.sql','stocktake-test-trigger.sql'):
         files.append((ROOT/'tools/demo'/fixture).read_text(encoding='utf-8').strip())
     path.write_text('\n\n'.join(files)+'\n',encoding='utf-8')
     print('Generated '+str(path))

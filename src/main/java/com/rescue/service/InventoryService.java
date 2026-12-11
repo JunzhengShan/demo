@@ -333,7 +333,7 @@ public class InventoryService {
                                     LocalDate since,LocalDate to,Page.Request page) {
         read(actor,LEDGER,true);
         String business=kind==null || kind.isBlank() ? null : Input.code(kind);
-        if (business!=null && !Set.of("INBOUND","OUTBOUND","DISPOSAL").contains(business)) throw Problem.invalid("流水类型无效");
+        if (business!=null && !Set.of("INBOUND","OUTBOUND","DISPOSAL","STOCKTAKE").contains(business)) throw Problem.invalid("流水类型无效");
         String search=Input.search(q);
         var range=range(since,to);
         return new Page<>(db.movements(material,batch,business,search,range.from(),range.until(),page.offset(),page.size()),
@@ -498,4 +498,3 @@ public class InventoryService {
     private Outbound rawOutbound(long id) { return require(db.outbound(id),"出库单不存在"); }
     private void event(long actor,String name,String resource,long id) { audit.success(actor,MODULE,name,resource,id); }
 }
-

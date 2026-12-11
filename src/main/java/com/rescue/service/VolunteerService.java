@@ -109,6 +109,7 @@ public class VolunteerService {
         accounts.removeRole(user,role.id());
         requireWrite(accounts.bumpSessionVersion(user));
         adoption.detachCancelledVolunteer(actor,user);
+        volunteers.cancelServiceBookings(user,java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
         audit.success(actor,MODULE,"REVOKE_VOL_QUALIFICATION","VOL_PROFILE",id);
         return volunteers.profileByUser(user);
     }
@@ -199,4 +200,3 @@ public class VolunteerService {
         return prefix + "-" + UUID.randomUUID().toString().replace("-","");
     }
 }
-

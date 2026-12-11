@@ -1,6 +1,6 @@
 server:
   address: 127.0.0.1
-  port: ${AR_HTTP_PORT:8080}
+  port: ${AR_HTTP_PORT:8113}
   error:
     include-message: never
     include-binding-errors: never
@@ -22,7 +22,7 @@ spring:
   application:
     name: animal-rescue-system
   datasource:
-    url: jdbc:mysql://127.0.0.1:3307/${AR_DB_SCHEMA:animal_rescue_system}?sslMode=PREFERRED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&connectTimeout=4000&socketTimeout=12000
+    url: jdbc:mysql://127.0.0.1:${AR_DB_PORT:3313}/${AR_DB_SCHEMA:animal_rescue_system_v2}?sslMode=PREFERRED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&connectTimeout=4000&socketTimeout=12000
     username: ${AR_DB_USER:animal_rescue_app}
     password: ${AR_DB_PASSWORD}
     hikari:
@@ -37,6 +37,12 @@ mybatis:
     arg-name-based-constructor-auto-mapping: true
 rescue:
   upload-root: ${AR_UPLOAD_ROOT:uploads}
+  inventory:
+    warning-days: ${AR_INVENTORY_WARNING_DAYS:30}
+  backup:
+    root: ${AR_BACKUP_ROOT:backups}
+    dump-executable: ${AR_MYSQLDUMP:}
+    recovery-key: ${AR_BACKUP_RECOVERY_KEY:}
   identity:
     encryption-key: ${AR_ENCRYPTION_KEY}
     hmac-key: ${AR_HMAC_KEY}

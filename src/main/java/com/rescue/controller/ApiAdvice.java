@@ -87,7 +87,11 @@ public class ApiAdvice {
         else if (path.equals("/api/auth/register")) event = "REGISTER";
         else if (path.equals("/api/me/identity")) event = "BIND_IDENTITY";
         else if (path.equals("/api/me/password")) event = "CHANGE_PASSWORD";
-        else if (path.startsWith("/api/inventory/")) {
+        else if (path.startsWith("/api/admin/service/") || path.startsWith("/api/volunteer/service/")) {
+            module = "VOLUNTEER";
+            event = "VOLUNTEER_SERVICE_MUTATION";
+        } else if (path.startsWith("/api/admin/backups")) event = "CREATE_BACKUP";
+        else if (path.startsWith("/api/inventory/") || path.startsWith("/api/admin/stock/")) {
             module = "INVENTORY";
             event = "INVENTORY_MUTATION";
         } else if (path.startsWith("/api/me/adoption/") || path.startsWith("/api/admin/adoption/") || path.startsWith("/api/adoption/tasks/")) {
@@ -116,4 +120,3 @@ public class ApiAdvice {
         return ResponseEntity.status(status).body(Api.error(code,message));
     }
 }
-

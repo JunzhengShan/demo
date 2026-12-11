@@ -206,7 +206,7 @@
   </where></sql>
   <select id="movements" resultType="com.rescue.vo.InventoryViews$Movement">
     SELECT g.id,g.material_id,m.material_name,g.batch_id,b.batch_no,g.business_type,g.business_id,
-      COALESCE(i.inbound_no,o.outbound_no) AS document_no,o.outbound_type,g.change_quantity,g.before_quantity,g.after_quantity,
+      COALESCE(i.inbound_no,o.outbound_no,CONCAT('盘点 #',g.stocktake_id)) AS document_no,o.outbound_type,g.change_quantity,g.before_quantity,g.after_quantity,
       u.nickname AS operator,g.created_at <include refid="movementSource"/> <include refid="movementFilters"/>
     ORDER BY g.id DESC LIMIT #{size} OFFSET #{offset}
   </select>

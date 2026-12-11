@@ -290,13 +290,29 @@ async function adoptionConsole(session,manager) {
   async function planFollow(relation,current,refresh) {
     const options=(await api(adAdmin+"/candidates?home=false")).map(user=>[user.id,user.nickname+" · "+user.username]);
     if (!options.length) throw new Error("暂无可分配人员");
-    editor(current ? "重新分配回访" : "创建回访计划",[
+    const existing = current ? null : await api(adAdmin+"/relations/"+relation);
+    const shortcuts = existing ? [{name:"preset",label:"快捷计划",options:[["","使用手选日期"],["7D","领养后 7 天"],["1M","领养后 1 个月"],["3M","领养后 3 个月"]]}] : [];
+    const dialog = editor(current ? "重新分配回访" : "创建回访计划",[
       {name:"assignee",label:"执行人",options,required:true},{name:"plannedDate",label:"计划日期",type:"date",required:true},
-      reasonField("分配原因",Boolean(current))
+      ...shortcuts,reasonField("分配原因",Boolean(current))
     ],{assignee:current?.assignee,plannedDate:current?.plannedDate},async input=>{
+      const {preset,...plan}=input;
       await api(current ? adAdmin+"/followups/"+current.id+"/assign" : adAdmin+"/relations/"+relation+"/followups",
-        "POST",{...input,assignee:Number(input.assignee)});
+        "POST",{...plan,assignee:Number(plan.assignee)});
       await refresh();message("回访任务已分配");
+    });
+    const preset=find('select[name="preset"]',dialog);
+    preset?.addEventListener("change",()=>{
+      if (!preset.value) return;
+      const [year,month,day]=existing.adoptedAt.slice(0,10).split("-").map(Number);
+      const date=new Date(Date.UTC(year,month-1,day));
+      if (preset.value==="7D") date.setUTCDate(day+7);
+      else {
+        const target=month-1+Number(preset.value[0]);
+        const last=new Date(Date.UTC(year,target+1,0)).getUTCDate();
+        date.setUTCMonth(target,Math.min(day,last));
+      }
+      find('input[name="plannedDate"]',dialog).value=date.toISOString().slice(0,10);
     });
   }
 
@@ -416,4 +432,3 @@ async function adoptionConsole(session,manager) {
     else await adoptionConsole(session,page==="adoption-admin");
   } catch (error) { message(error.message,true); }
 })();
-

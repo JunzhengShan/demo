@@ -36,6 +36,12 @@ public class SessionFilter extends OncePerRequestFilter {
                 && !request.getServletPath().equals("/my-donations.html")
                 && !request.getServletPath().equals("/donation-admin.html")
                 && !request.getServletPath().equals("/donation-staff.html")
+                && !request.getServletPath().equals("/service-admin.html")
+                && !request.getServletPath().equals("/service.html")
+                && !request.getServletPath().equals("/stock-admin.html")
+                && !request.getServletPath().equals("/reminders.html")
+                && !request.getServletPath().equals("/operations.html")
+                && !request.getServletPath().equals("/backups.html")
                 && !request.getServletPath().equals("/profile.html")
                 && !request.getServletPath().equals("/identity.html");
     }
@@ -72,4 +78,3 @@ public class SessionFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 }
-

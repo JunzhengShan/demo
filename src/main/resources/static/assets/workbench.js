@@ -22,6 +22,10 @@ const workbenchGroups = {
       ["donationGoods","待物资接收","/donation-admin.html?tab=goods"],
       ["donationInbound","待关联入库处理","/donation-staff.html"]
     ]],
+    ["到期提醒",[
+      ["vaccineDue","疫苗到期","/reminders.html"],
+      ["followDue","回访到期","/reminders.html"]
+    ]],
     ["物资库存",[
       ["inbound","入库待审","/inventory.html?tab=inbound-review"],
       ["outbound","正常出库待审","/inventory.html?tab=outbound-review&type=1"],
@@ -49,6 +53,7 @@ async function workQueue(host,scope) {
     const refresh=action("刷新待办",load);
     try {
       const counts=await api("/api/workbench/"+scope);
+      if (scope==="admin") Object.assign(counts,await api("/api/admin/reminders/summary"));
       host.replaceChildren();
       const sections=workbenchGroups[scope].map(([title,entries])=>[title,entries.filter(([key])=>Object.hasOwn(counts,key))])
         .filter(([,items])=>items.length);
@@ -92,4 +97,3 @@ function volunteerQuickLinks(session,host) {
   }
   host.append(link("我的资格与历史记录","/volunteer-application.html","text-link"));
 }
-

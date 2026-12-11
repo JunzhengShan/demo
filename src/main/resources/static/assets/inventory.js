@@ -16,7 +16,7 @@ const datesFilter = [stockField("from","开始日期",{type:"date"}),stockField(
 const quantityField = stockField("quantity","数量（最多三位小数）",{required:true,max:13});
 const stockText = value => String(value ?? "—");
 const choiceItems = rows => rows.map(row => [row.id,row.label]);
-const ledgerKind = [["INBOUND","入库"],["OUTBOUND","正常领用"],["DISPOSAL","过期处置"]];
+const ledgerKind = [["INBOUND","入库"],["OUTBOUND","正常领用"],["DISPOSAL","过期处置"],["STOCKTAKE","盘点调整"]];
 
 function stockDetail(host,title) {
   host.replaceChildren(text("h2",title));
@@ -293,11 +293,10 @@ async function inventoryPage() {
         ["流水衔接差异",result.chainMismatches],["入库关联差异",result.approvedInboundMismatches],["出库关联差异",result.approvedOutboundMismatches]]);
     }),audit);
     records(list,inventoryPath + "/movements",["物资","批次号","来源单据","类型","变动","变动前","变动后","操作人","时间"],
-      row => [row.materialName,row.batchNo,row.documentNo,labelFor(ledgerKind,row.businessType==="INBOUND" ? "INBOUND" :
+      row => [row.materialName,row.batchNo,row.documentNo,labelFor(ledgerKind,row.businessType!=="OUTBOUND" ? row.businessType :
         row.outboundType===2 ? "DISPOSAL" : "OUTBOUND"),row.changeQuantity,row.beforeQuantity,row.afterQuantity,row.operator,date(row.createdAt)],
       [stockQuery,materialFilter,stockField("batch","批次 ID",{type:"number"}),choose("kind","流水类型",[...all,...ledgerKind]),...datesFilter],seeds);
   }
 }
 
 if (page === "inventory") inventoryPage().catch(error => message(error.message,true));
-

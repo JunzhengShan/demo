@@ -36,6 +36,10 @@
         UPDATE vol_profile SET application_id=#{application},status=1,revoked_at=NULL,revoke_reason=NULL
         WHERE id=#{id} AND status=0
     </update>
+    <update id="cancelServiceBookings">
+        UPDATE vol_service_booking b JOIN vol_service_task t ON t.id=b.task_id
+        SET b.status='CANCELLED' WHERE b.user_id=#{user} AND t.starts_at>#{now} AND b.status='BOOKED'
+    </update>
     <update id="revoke">
         UPDATE vol_profile SET status=0,revoked_at=CURRENT_TIMESTAMP(3),revoke_reason=#{reason}
         WHERE id=#{id} AND status=1

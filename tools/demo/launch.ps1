@@ -18,7 +18,7 @@ $defaults = Get-Content -LiteralPath (Join-Path $root 'config/defaults.json') -R
 $answers = $null
 if ($AnswerFile) {
     $answers = Get-Content -LiteralPath $AnswerFile -Raw | ConvertFrom-Json
-    if ($answers.format -ne 'AR-D8-LOCAL-ANSWERS') { throw '本机应答文件格式无效。' }
+    if ($answers.format -ne 'AR-V20-LOCAL-ANSWERS') { throw '本机应答文件格式无效。' }
 }
 $utf8 = [Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Security
@@ -95,7 +95,7 @@ function Save-Json([string]$path,$value) {
 function Settings {
     if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { throw '请先执行 02 数据库初始化。' }
     $settings = Get-Content -LiteralPath $config -Raw | ConvertFrom-Json
-    if ($settings.mode -ne 'AR-D8A-DEMO' -or $settings.schema -cnotmatch '^animal_rescue_demo_[0-9a-f]{12}$') {
+    if ($settings.mode -ne 'AR-V20-DEMO' -or $settings.schema -cnotmatch '^animal_rescue_demo_[0-9a-f]{12}$') {
         throw '当前配置未标识为本测试包的演示库，操作已停止。'
     }
     $tail = $settings.schema.Substring('animal_rescue_demo_'.Length)
@@ -155,6 +155,15 @@ function Boot-App($settings,[string]$bootstrap) {
     $scope = Join-Path $local $settings.schema
     [void](New-Item -ItemType Directory -Force -Path $scope)
     $dataSource = 'jdbc:mysql://127.0.0.1:{0}/{1}?sslMode=PREFERRED&allowPublicKeyRetrieval=true&connectionTimeZone=%2B08:00&connectTimeout=4000&socketTimeout=12000' -f $settings.dbPort,$settings.schema
+    $dump=$env:AR_MYSQLDUMP
+    if (-not $dump) {
+        $command=Get-Command mysqldump -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($command) { $dump=$command.Source }
+    }
+    if (-not $dump -and $env:ProgramFiles) {
+        $dump=(Get-ChildItem (Join-Path $env:ProgramFiles 'MySQL/MySQL Server */bin/mysqldump.exe') -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending | Select-Object -First 1).FullName
+    }
     $runtime = @{
         'AR_HTTP_PORT' = [string]$settings.httpPort
         'AR_DB_SCHEMA' = $settings.schema
@@ -165,6 +174,9 @@ function Boot-App($settings,[string]$bootstrap) {
         'AR_ENCRYPTION_KEY' = Unprotect-Local $settings.encryption
         'AR_HMAC_KEY' = Unprotect-Local $settings.hmac
         'AR_UPLOAD_ROOT' = Join-Path $scope 'uploads'
+        'AR_MYSQLDUMP' = $dump
+        'AR_BACKUP_ROOT' = Join-Path $scope 'backups'
+        'AR_BACKUP_RECOVERY_KEY' = $(if ($env:AR_BACKUP_RECOVERY_KEY) { $env:AR_BACKUP_RECOVERY_KEY } else { Unprotect-Local $settings.recovery })
         'AR_COOKIE_SECURE' = 'false'
         'SPRING_DATASOURCE_URL' = $dataSource
         'SPRING_DATASOURCE_USERNAME' = $settings.account
@@ -216,18 +228,20 @@ function Prepare-Demo([int]$dbPort,[int]$httpPort) {
     if (-not (Is-Listening $dbPort)) { throw ('找不到本机 MySQL 监听端口 ' + $dbPort + '。请按手册检查服务。') }
     $id = [guid]::NewGuid().ToString('N').Substring(0,12)
     $settings = @{
-        mode='AR-D8A-DEMO'; schema="animal_rescue_demo_$id"; account="ar_demo_$id"
+        mode='AR-V20-DEMO'; schema="animal_rescue_demo_$id"; account="ar_demo_$id"
         marker=[guid]::NewGuid().ToString('N'); dbPort=$dbPort; httpPort=$httpPort
         password=(Protect-Local ((New-Key).TrimEnd('=')))
         encryption=(Protect-Local (New-Key))
         hmac=(Protect-Local (New-Key))
+        recovery=(Protect-Local $(if ($env:AR_BACKUP_RECOVERY_KEY) { $env:AR_BACKUP_RECOVERY_KEY } else { New-Key }))
     }
     $password = Demo-Password
     [void](New-Item -ItemType Directory -Force -Path $local)
     Db-Tool 'provision' $settings (Admin-Values)
     $url = Boot-App $settings $password
     try {
-        Run-Tool 'PackageSeed' @([string]$httpPort,$settings.marker,(Join-Path $toolsDir 'animal-demo.png')) @{'D8_DEMO_PASSWORD'=$password}
+        Run-Tool 'PackageSeed' @([string]$httpPort,$settings.marker,(Join-Path $toolsDir 'animal-demo.png'),
+            [string]$dbPort,$settings.schema,$settings.account) @{'D8_DEMO_PASSWORD'=$password; 'D8_RUNTIME_SECRET'=(Unprotect-Local $settings.password)}
         Db-Tool 'verify' $settings @{}
         Save-Json $config $settings
     } finally { Stop-Own }

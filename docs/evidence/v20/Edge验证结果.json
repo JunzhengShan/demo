@@ -1,0 +1,74 @@
+{
+  "browser": "Edg/158.0.4370.61",
+  "origin": "http://127.0.0.1:8113",
+  "checks": [
+    {
+      "check": "公众首页与管理 API 隔离",
+      "screenshot": "screenshots/01-public.png"
+    },
+    {
+      "check": "居民可查脱敏捐赠公示",
+      "screenshot": "screenshots/02-donation.png"
+    },
+    {
+      "check": "管理首页保留工作台并显示真实运营指标",
+      "screenshot": "screenshots/03-workbench.png"
+    },
+    {
+      "check": "管理员创建并发布志愿服务排班",
+      "screenshot": "screenshots/04-service-admin.png"
+    },
+    {
+      "check": "疫苗与回访动态提醒",
+      "screenshot": "screenshots/05-reminders.png"
+    },
+    {
+      "check": "运营看板与五类报表页面",
+      "screenshot": "screenshots/06-operations.png"
+    },
+    {
+      "check": "Excel 与实时查询逐行相同",
+      "report": "rescue",
+      "rows": 1
+    },
+    {
+      "check": "Excel 与实时查询逐行相同",
+      "report": "adoption",
+      "rows": 1
+    },
+    {
+      "check": "Excel 与实时查询逐行相同",
+      "report": "consumption",
+      "rows": 1
+    },
+    {
+      "check": "Excel 与实时查询逐行相同",
+      "report": "donation",
+      "rows": 2
+    },
+    {
+      "check": "Excel 与实时查询逐行相同",
+      "report": "volunteer",
+      "rows": 1
+    },
+    {
+      "check": "管理员发起备份并取得完整归档",
+      "screenshot": "screenshots/07-backup.png"
+    },
+    {
+      "check": "独立管理员审核盘点，库存对账差异为零",
+      "screenshot": "screenshots/08-stocktake.png"
+    },
+    {
+      "check": "安全库存、临期及过期批次预警",
+      "screenshot": "screenshots/09-stock-alerts.png"
+    },
+    {
+      "check": "志愿者参加排班并取得有效工时证明",
+      "screenshot": "screenshots/10-service-certificate.png"
+    },
+    {
+      "check": "Edge 打印合成工时证明为 PDF"
+    }
+  ]
+}

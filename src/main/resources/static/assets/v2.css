@@ -1,0 +1,15 @@
+.v2-main { max-width: 1220px; margin: 2rem auto; padding: 0 1.2rem; }
+.v2-section { padding: 1.2rem; margin-block: 1rem; background: #fff; border: 1px solid #dbe6dc; border-radius: .75rem; }
+.v2-section h2 { margin: 0 0 .8rem; }
+.v2-scroll { overflow-x: auto; }
+.v2-table { border-collapse: collapse; width: 100%; }
+.v2-table th, .v2-table td { padding: .65rem .6rem; text-align: left; border-bottom: 1px solid #dfebe1; vertical-align: top; }
+.v2-table th { background: #edf5ee; }
+.v2-actions, .v2-form { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; margin: .5rem 0; }
+.v2-form label { display: grid; gap: .25rem; }
+.v2-form textarea { min-height: 4rem; }
+.v2-grid { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); }
+.v2-metric { font-size: 1.5rem; font-weight: bold; color: #185b37; }
+.v2-chart { margin: .65rem 0; display: grid; gap: .25rem; }
+.v2-chart progress { width: 100%; accent-color: #29754a; }
+@media print { body:has(#service-certificate) :is(.site-header, main > h1, .v2-section:not(#service-certificate), #message, #service-certificate button) { display: none !important; } }

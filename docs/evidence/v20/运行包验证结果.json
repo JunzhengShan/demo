@@ -1,0 +1,9 @@
+{
+  "homepage_http": 200,
+  "database_port": 3313,
+  "archive_sha256": "01b85c97f542ac2788c973a667eb8f9f46e1f746fcf9b996fc498ab4c50d8c9f",
+  "fresh_initialization": true,
+  "temporary_http_port": 8115,
+  "stopped": true,
+  "source": "ZIP 解压后的独立运行包"
+}

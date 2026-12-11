@@ -131,6 +131,10 @@ async function navigation() {
     if (page === "inventory") stock.setAttribute("aria-current", "page");
     work.append(stock);
   }
+  if (session.roles.includes("ADMIN")) work.append(link("志愿服务排班","/service-admin.html"));
+  if (session.roles.includes("VOLUNTEER")) work.append(link("志愿服务与工时","/service.html"));
+  if (session.roles.includes("ADMIN")) work.append(link("库存预警与盘点","/stock-admin.html"),link("业务到期提醒","/reminders.html"),link("统计报表","/operations.html"));
+  if (session.roles.includes("ADMIN") && session.permissions.includes("system:backup:manage")) work.append(link("数据库备份","/backups.html"));
   mine.parentElement.hidden=!mine.children.length;
   work.parentElement.hidden=!work.children.length;
   const sidebar=find(".console-sidebar");
@@ -320,6 +324,7 @@ function editor(title, specs, values, save) {
   }, err => { error.textContent = err.message; error.hidden = false; });
   document.body.append(dialog);
   dialog.showModal();
+  return dialog;
 }
 function panel(host, title) {
   const section = text("section", null, "panel");
@@ -512,7 +517,12 @@ async function administrator(session) {
   addGroup("志愿者",sectionsIn(["volunteer-review","volunteer-profiles"]));
   addGroup("系统设置",sectionsIn(["users","roles","dictionary","announcements","logs"]));
 
-  function workbench(host) { return workQueue(host,"admin"); }
+  async function workbench(host) {
+    const metrics=text("div");
+    const queue=text("div");
+    host.append(metrics,queue);
+    await Promise.all([workQueue(queue,"admin"),operationsCards(metrics).catch(error=>metrics.append(text("p",error.message,"queue-error")))]);
+  }
 
   function volunteerReviews(host) {
     const list = panel(host);
@@ -586,6 +596,18 @@ async function administrator(session) {
             }),"button secondary"));
         }
         showProfile(member);
+        const services=panel(extra,"志愿服务工时与评价");
+        const entries=text("div");
+        services.append(entries);
+        async function serviceHistory(number=1) {
+          const data=await api("/api/admin/service/volunteers/"+member.userId+"/history?page="+number);
+          let totals=find(".service-totals",services);
+          if (!totals) { totals=text("p",null,"service-totals"); services.prepend(totals); }
+          totals.textContent="完成 "+data.totals.completed+" 项 · 有效工时 "+data.totals.minutes+" 分钟";
+          v2Page(entries,data.items,["任务","日期","有效分钟","评价"],item=>
+            [item.title,date(item.starts_at),item.minutes,item.evaluation],number,serviceHistory);
+        }
+        await serviceHistory();
         const history = panel(extra,"历史申请");
         records(history,path + "/" + row.id + "/applications",["申请编号","提交时间","状态","审核结果"],item =>
           [item.applicationNo,date(item.createdAt),status(applicationStatus[item.status]),item.reviewComment]);
@@ -757,11 +779,10 @@ async function administrator(session) {
 
 (async () => {
   if (["animals","animal","animal-work","adoption","adoption-admin","adoption-tasks","inventory","donation","my-donations",
-       "donation-public","donation-staff","donation-admin"].includes(page)) return;
+       "donation-public","donation-staff","donation-admin","service-admin","service","stock-admin","reminders","operations","backups"].includes(page)) return;
   try {
     const session = await navigation();
     if (page === "admin") await administrator(session);
     else await publicPages(session);
   } catch (error) { message(error.message, true); }
 })();
-

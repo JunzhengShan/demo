@@ -1,0 +1,16 @@
+{
+  "instance": "MySQL 9.7.4 / 3313",
+  "isolated_schema": "animal_rescue_v20_restore_21b21e2268",
+  "temporary_http_port": 8114,
+  "sha256_verified": true,
+  "restored_tables": 44,
+  "animal_archives": 9,
+  "bookings": 2,
+  "batches": 5,
+  "donations": 8,
+  "attachment_files": 18,
+  "encrypted_config_verified": true,
+  "restored_login_and_identity": true,
+  "restored_photo_opened": true,
+  "inventory_discrepancy": 0
+}

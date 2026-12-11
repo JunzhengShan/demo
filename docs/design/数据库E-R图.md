@@ -357,3 +357,25 @@ erDiagram
     inv_inbound ||--o| inv_batch : "审核生成"
     inv_batch ||--o{ inv_stock_log : "库存流水"
 ```
+
+## V2.0 第二轮关系
+
+V012 应用后共有 44 张业务表、119 条外键和 111 条生效 CHECK。新增结构见下图，既有关系见上图与 V007 补充。
+
+```mermaid
+erDiagram
+  SYS_USER ||--o{ VOL_SERVICE_TASK : creates
+  VOL_PROFILE ||--o{ VOL_SERVICE_BOOKING : joins
+  VOL_SERVICE_TASK ||--o{ VOL_SERVICE_BOOKING : contains
+  SYS_USER o|--o{ VOL_SERVICE_BOOKING : evaluates
+  VOL_SERVICE_BOOKING ||--o{ VOL_SERVICE_CORRECTION : corrects
+  SYS_USER ||--o{ VOL_SERVICE_CORRECTION : records
+  VOL_PROFILE ||--o{ VOL_SERVICE_CERTIFICATE : holds
+  INV_MATERIAL ||--o{ INV_STOCKTAKE : snapshots
+  SYS_USER ||--o{ INV_STOCKTAKE : initiates
+  SYS_USER o|--o{ INV_STOCKTAKE : reviews
+  INV_STOCKTAKE ||--|{ INV_STOCKTAKE_LINE : contains
+  INV_BATCH ||--o{ INV_STOCKTAKE_LINE : counts
+  INV_STOCKTAKE_LINE o|--o| INV_STOCK_LOG : adjusts
+  SYS_USER ||--o{ SYS_BACKUP : operates
+```
