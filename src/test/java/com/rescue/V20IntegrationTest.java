@@ -136,6 +136,40 @@ class V20IntegrationTest {
     }
 
     @Test
+    void d12BulkDraftIsAtomicAndRestrictedToItsOwner() {
+        long material=material(0),a=inbound(material,3,null),b=inbound(material,4,null);
+        long otherMaterial=material(0),foreignBatch=inbound(otherMaterial,1,null);
+        long id=post(manager,STOCK+"?material="+material,null).expect(200).path("id").asLong();
+        String path=STOCK+"/"+id+"/batches";
+        var payload=Map.of("items",List.of(Map.of("batchId",a,"quantity","0"),Map.of("batchId",b,"quantity","4.125")));
+        manager.web().call("PUT",path,payload).expect(200);
+        assertEquals(0,scalar("SELECT actual_quantity FROM inv_stocktake_line WHERE stocktake_id=? AND batch_id=?",id,a));
+        var invalid=Map.of("items",List.of(Map.of("batchId",a,"quantity","9"),Map.of("batchId",foreignBatch,"quantity","1")));
+        manager.web().call("PUT",path,invalid).expect(404);
+        assertEquals(0,scalar("SELECT actual_quantity FROM inv_stocktake_line WHERE stocktake_id=? AND batch_id=?",id,a));
+        second.web().call("PUT",path,payload).expect(403);
+        manager.web().call("PUT",path,Map.of("items",List.of(Map.of("batchId",a,"quantity","1"),Map.of("batchId",a,"quantity","2")))).expect(400);
+        post(manager,STOCK+"/"+id+"/submit",null).expect(200);
+        manager.web().call("PUT",path,payload).expect(409);
+    }
+
+    @Test
+    void d11TaskFiltersIncludeOwnBookingAndValidateDateRange() {
+        long id=task(ANCHOR.plusHours(1),ANCHOR.plusHours(2),2);
+        post(vol,VOL+"/tasks/"+id+"/booking",null).expect(200);
+        var rows=vol.web().get(VOL+"/tasks?scope=booked").expect(200);
+        var selected=java.util.stream.StreamSupport.stream(rows.spliterator(),false)
+            .filter(row -> row.path("id").asLong()==id).findFirst().orElseThrow();
+        assertEquals("BOOKED",selected.path("own_status").asText());
+        assertFalse(selected.path("server_time").asText().isBlank());
+        vol.web().get(VOL+"/tasks?from=2030-02-01&to=2030-01-01").expect(400);
+        vol.web().get(VOL+"/tasks?scope=unknown").expect(400);
+        CLOCK.set(ANCHOR.plusHours(3));
+        var future=vol.web().get(VOL+"/tasks?scope=upcoming").expect(200);
+        assertTrue(java.util.stream.StreamSupport.stream(future.spliterator(),false).noneMatch(row -> row.path("id").asLong()==id));
+    }
+
+    @Test
     void d12ApprovalAdjustsBothDirectionsAndRejectsStaleSnapshots() {
         long material=material(0);
         long gain=inbound(material,6,DAY.plusDays(10)), loss=inbound(material,5,null);

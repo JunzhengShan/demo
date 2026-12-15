@@ -17,9 +17,10 @@ public class ServiceScheduleController {
     @GetMapping({"/api/admin/service/tasks","/api/volunteer/service/tasks"})
     Api<List<Map<String,Object>>> tasks(@AuthenticationPrincipal Principal actor,
             @RequestParam(required=false) LocalDate from, @RequestParam(required=false) LocalDate to,
-            @RequestParam(required=false) String role, @RequestParam(defaultValue="1") int page,
+             @RequestParam(required=false) String role, @RequestParam(defaultValue="1") int page,
+             @RequestParam(defaultValue="all") String scope,
             jakarta.servlet.http.HttpServletRequest request) {
-        return Api.ok(schedule.tasks(actor.id(),request.getServletPath().startsWith("/api/admin/"),from,to,role,page));
+        return Api.ok(schedule.tasks(actor.id(),request.getServletPath().startsWith("/api/admin/"),from,to,role,page,scope));
     }
 
     @PostMapping("/api/admin/service/tasks")

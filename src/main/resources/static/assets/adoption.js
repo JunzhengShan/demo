@@ -342,7 +342,7 @@ async function adoptionConsole(session,manager) {
     }
   }
 
-  function tasks(host,isHome) {
+  async function tasks(host,isHome) {
     const path=isHome ? "homes" : "followups", base=manager ? adAdmin : adTasks;
     const list=panel(host), extra=text("div",null,"subsection");
     extra.id="adoption-task-detail";
@@ -353,6 +353,8 @@ async function adoptionConsole(session,manager) {
         ...(manager ? [["reassign","待重新分配"],...(!isHome ? [["review","待审核"]] : [])] : [["work","待我处理"]])]}],
       {queue:selectedOption("queue",manager ? (isHome ? ["reassign"] : ["review","reassign"]) : ["work"])});
     host.append(extra);
+    const requestedFollow=routeOptions().get("follow");
+    if (!isHome && requestedFollow && /^[1-9][0-9]*$/.test(requestedFollow)) await show(Number(requestedFollow));
     async function show(id) {
       const row=await api(base+"/"+path+"/"+id);
       extra.replaceChildren();
@@ -423,6 +425,7 @@ async function adoptionConsole(session,manager) {
     });
   }
   await open(manager && routeOptions().has("incident") ? "incident" : routeOptions().get("tab") || allowed[0][0]);
+  if (routeOptions().has("follow")) find("#adoption-task-detail")?.scrollIntoView({block:"start"});
 }
 
 (async()=>{

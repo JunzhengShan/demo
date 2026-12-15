@@ -95,5 +95,6 @@ function volunteerQuickLinks(session,host) {
   for (const [permission,label,path] of links) if (session.permissions.includes(permission)) {
     host.append(link(label,path,"button secondary small"));
   }
+  if (session.roles.includes("VOLUNTEER")) host.append(link("志愿服务报名与工时","/service.html","button secondary small"));
   host.append(link("我的资格与历史记录","/volunteer-application.html","text-link"));
 }

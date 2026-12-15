@@ -37,6 +37,7 @@ public class StocktakeController {
     }
 
     public record Quantity(BigDecimal quantity) {}
+    public record Counts(java.util.List<StocktakeService.CountValue> items) {}
     public record Review(boolean approved,String note) {}
 
     @PutMapping("/counts/{id}/batches/{batch}")
@@ -49,6 +50,12 @@ public class StocktakeController {
     @PostMapping("/counts/{id}/submit")
     Api<Void> submit(@AuthenticationPrincipal Principal actor,@PathVariable long id) {
         stock.submit(actor.id(),id);
+        return Api.ok(null);
+    }
+
+    @PutMapping("/counts/{id}/batches")
+    Api<Void> recordAll(@AuthenticationPrincipal Principal actor,@PathVariable long id,@RequestBody Counts value) {
+        stock.countAll(actor.id(),id,value.items());
         return Api.ok(null);
     }
 

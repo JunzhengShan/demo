@@ -39,20 +39,27 @@ public class ServiceSchedule {
     public record Booking(long id, long taskId, long userId, String status, LocalDateTime checkedInAt,
                           LocalDateTime checkedOutAt, Integer minutes) {}
 
-    public List<Map<String, Object>> tasks(long actor,boolean admin, LocalDate from, LocalDate to, String role, int page) {
+    public List<Map<String, Object>> tasks(long actor,boolean admin, LocalDate from, LocalDate to, String role, int page, String scope) {
         if (!admin) eligibility.requireVolunteer(actor);
+        if (from != null && to != null && from.isAfter(to)) throw Problem.invalid("开始日期不能晚于结束日期");
+        if (!List.of("all","upcoming","finished","booked").contains(scope)) throw Problem.invalid("任务范围无效");
         StringBuilder sql = new StringBuilder("""
             SELECT t.*, t.capacity-(SELECT COUNT(*) FROM vol_service_booking b
-                       WHERE b.task_id=t.id AND b.status='BOOKED') AS remaining
+                       WHERE b.task_id=t.id AND b.status='BOOKED') AS remaining,
+                   (SELECT mine.status FROM vol_service_booking mine WHERE mine.task_id=t.id AND mine.user_id=:actor) AS own_status,
+                   :now AS server_time
             FROM vol_service_task t WHERE 1=1
             """);
         if (!admin) sql.append(" AND t.status='PUBLISHED'");
+        if ("upcoming".equals(scope)) sql.append(" AND t.starts_at>:now AND t.status<>'CANCELLED'");
+        if ("finished".equals(scope)) sql.append(" AND t.ends_at<:now");
+        if ("booked".equals(scope)) sql.append(" AND EXISTS(SELECT 1 FROM vol_service_booking mine WHERE mine.task_id=t.id AND mine.user_id=:actor AND mine.status='BOOKED')");
         if (from != null) sql.append(" AND t.starts_at>=:from");
         if (to != null) sql.append(" AND t.starts_at<:until");
         if (role != null && !role.isBlank()) sql.append(" AND t.role_name LIKE CONCAT('%',:role,'%')");
-        sql.append(" ORDER BY t.starts_at DESC,t.id DESC LIMIT 51 OFFSET :offset");
+        sql.append("upcoming".equals(scope) ? " ORDER BY t.starts_at,t.id LIMIT 51 OFFSET :offset" : " ORDER BY t.starts_at DESC,t.id DESC LIMIT 51 OFFSET :offset");
         return db.sql(sql.toString()).param("from", from).param("until", to == null ? null : to.plusDays(1))
-            .param("role", role).param("offset", offset(page)).query(V2Rows.MAP).list();
+            .param("role", role).param("actor",actor).param("now",now()).param("offset", offset(page)).query(V2Rows.MAP).list();
     }
 
     public void save(long actor, Long id, Assignment value) {
@@ -170,7 +177,7 @@ public class ServiceSchedule {
         String filter = user == null ? "b.task_id=:task" : "b.user_id=:user";
         var rows = db.sql("""
             SELECT b.id,b.task_id,u.nickname AS public_name,t.title,t.role_name,t.starts_at,t.ends_at,b.status,
-                   b.checked_in_at,b.checked_out_at,b.minutes,b.evaluation,
+                    b.checked_in_at,b.checked_out_at,b.minutes,b.evaluation,t.status AS task_status,:now AS server_time,
                    CASE WHEN b.status='BOOKED' AND b.minutes IS NULL AND :now>DATE_ADD(t.ends_at,INTERVAL 30 MINUTE)
                         THEN '缺少签到或签退' END AS anomaly
             FROM vol_service_booking b JOIN vol_service_task t ON t.id=b.task_id JOIN sys_user u ON u.id=b.user_id

@@ -40,6 +40,7 @@ public class StocktakeService {
 
     public record Sheet(long id,long materialId,long snapshotMovement,String status,long createdBy) {}
     public record Line(long batchId,BigDecimal bookQuantity,BigDecimal actualQuantity,BigDecimal currentQuantity) {}
+    public record CountValue(long batchId,BigDecimal quantity) {}
 
     public List<Map<String,Object>> alerts(Long material,Long category,Long batch,LocalDate from,LocalDate to,
                                           Boolean low, int page) {
@@ -126,6 +127,25 @@ public class StocktakeService {
             .param(id).query(Boolean.class).single()) throw Problem.conflict("请填写所有批次实盘数量");
         db.sql("UPDATE inv_stocktake SET status='SUBMITTED' WHERE id=?").param(id).update();
         event(actor,"SUBMIT_STOCKTAKE",id);
+    }
+
+    /** Save one draft atomically, so an invalid/stale batch never leaves a partially saved count. */
+    public void countAll(long actor,long id,List<CountValue> values) {
+        if (values == null || values.isEmpty() || values.size() > 5000) throw Problem.invalid("请填写1至5000条实盘数量");
+        var seen = new java.util.HashSet<Long>();
+        for (CountValue value : values) {
+            if (value == null || value.batchId() <= 0 || !seen.add(value.batchId())) throw Problem.invalid("盘点批次无效或重复");
+            InventoryService.quantity(value.quantity(),true);
+        }
+        lockAdmin(actor,"inventory:material:manage");
+        Sheet sheet = sheet(id,true);
+        requireDraft(actor,sheet);
+        for (CountValue value : values) {
+            int changed = db.sql("UPDATE inv_stocktake_line SET actual_quantity=? WHERE stocktake_id=? AND batch_id=?")
+                .params(InventoryService.quantity(value.quantity(),true),id,value.batchId()).update();
+            if (changed != 1) throw Problem.missing("该批次不在盘点快照内，未保存本次修改");
+        }
+        event(actor,"COUNT_STOCKTAKE_BATCHES",id);
     }
 
     public void review(long actor,long id,boolean approved,String note) {

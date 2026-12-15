@@ -394,7 +394,10 @@ async function animalWorkbench(session) {
       [{name:"abnormal",label:"异常筛选",options:[["","全部"],[true,"异常"],[false,"正常"]]}]);
   }
 
-  await open(routeOptions().get("tab") || "archives");
+  const requestedAnimal = routeOptions().get("animal");
+  await open(routeOptions().get("tab") || "archives",requestedAnimal && /^[1-9][0-9]*$/.test(requestedAnimal)
+    ? {id:Number(requestedAnimal)} : {});
+  if (requestedAnimal) find("#archive-detail")?.scrollIntoView({block:"start"});
 }
 
 (async () => {
